@@ -68,6 +68,20 @@
     radius: Math.random() * 1.4 + 0.3,
     alpha: Math.random() * 0.6 + 0.15,
   }));
+  const isotopeColors = ["#70efff", "#83aaff", "#a4ffe2", "#ffd08b"];
+  const isotopeParticles = Array.from({ length: 22 }, () => ({
+    x: Math.random() * world.width,
+    y: Math.random() * world.height,
+    vx: (Math.random() - 0.5) * 9,
+    vy: -2 - Math.random() * 4,
+    phase: Math.random() * Math.PI * 2,
+    radius: 1 + Math.random() * 1.5,
+    age: Math.random() * 7,
+    lifetime: 8 + Math.random() * 7,
+    color: isotopeColors[Math.floor(Math.random() * isotopeColors.length)],
+    trail: [],
+  }));
+  const decaySparks = [];
   const state = {
     mode: "ready",
     lastFrame: 0,
@@ -82,6 +96,7 @@
     temperatureC: 18,
     thermalPhase: "cool",
     thermalPhaseLabel: "COOL / STABLE",
+    wheelRotation: 0,
     selectedLevel: "calibration",
     cursor: { column: 11, row: 0 },
     visualCursor: { column: 11, row: 0 },
@@ -286,8 +301,71 @@
 
     updateThermalHud();
     const easing = 1 - Math.exp(-delta * 22);
+    const previousVisualColumn = state.visualCursor.column;
+    const previousVisualRow = state.visualCursor.row;
     state.visualCursor.column += (state.cursor.column - state.visualCursor.column) * easing;
     state.visualCursor.row += (state.cursor.row - state.visualCursor.row) * easing;
+    state.wheelRotation +=
+      Math.hypot(
+        state.visualCursor.column - previousVisualColumn,
+        state.visualCursor.row - previousVisualRow,
+      ) * Math.PI * 1.5;
+    updateVisualEffects(delta);
+  }
+
+  function spawnDecaySparks(particle) {
+    const burstCount = 5;
+    for (let index = 0; index < burstCount; index += 1) {
+      const angle = (Math.PI * 2 * index) / burstCount + Math.random() * 0.45;
+      const speed = 16 + Math.random() * 30;
+      decaySparks.push({
+        x: particle.x,
+        y: particle.y,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed,
+        age: 0,
+        lifetime: 0.35 + Math.random() * 0.4,
+        color: particle.color,
+      });
+    }
+    if (decaySparks.length > 80) decaySparks.splice(0, decaySparks.length - 80);
+  }
+
+  function updateVisualEffects(delta) {
+    if (reduceMotion || delta <= 0) return;
+
+    for (const particle of isotopeParticles) {
+      particle.age += delta;
+      if (particle.age >= particle.lifetime) {
+        spawnDecaySparks(particle);
+        particle.x = Math.random() * world.width;
+        particle.y = world.height + 8;
+        particle.vx = (Math.random() - 0.5) * 9;
+        particle.vy = -2 - Math.random() * 4;
+        particle.age = 0;
+        particle.lifetime = 8 + Math.random() * 7;
+        particle.trail.length = 0;
+      }
+
+      const drift = Math.sin(state.elapsed * 0.8 + particle.phase);
+      particle.x += (particle.vx + drift * 3) * delta;
+      particle.y += (particle.vy + Math.cos(state.elapsed + particle.phase) * 2) * delta;
+      if (particle.x < -12) particle.x = world.width + 12;
+      else if (particle.x > world.width + 12) particle.x = -12;
+      if (particle.y < -12) particle.y = world.height + 12;
+      particle.trail.push({ x: particle.x, y: particle.y });
+      if (particle.trail.length > 12) particle.trail.shift();
+    }
+
+    for (let index = decaySparks.length - 1; index >= 0; index -= 1) {
+      const spark = decaySparks[index];
+      spark.age += delta;
+      spark.x += spark.vx * delta;
+      spark.y += spark.vy * delta;
+      spark.vx *= Math.exp(-2.2 * delta);
+      spark.vy = spark.vy * Math.exp(-2.2 * delta) + 10 * delta;
+      if (spark.age >= spark.lifetime) decaySparks.splice(index, 1);
+    }
   }
 
   function nodeToWorld(node) {
@@ -757,6 +835,73 @@
     }
   }
 
+  function drawIsotopeParticles(time) {
+    context.save();
+    for (const particle of isotopeParticles) {
+      const fadeIn = Math.min(1, particle.age / 0.7);
+      const fadeOut = Math.min(1, (particle.lifetime - particle.age) / 0.9);
+      const alpha = fadeIn * fadeOut * (0.72 + Math.sin(time * 2 + particle.phase) * 0.18);
+      if (alpha <= 0.01) continue;
+
+      context.save();
+      context.lineCap = "round";
+      context.shadowColor = particle.color;
+      context.shadowBlur = 9;
+      for (let index = 1; index < particle.trail.length; index += 1) {
+        const from = particle.trail[index - 1];
+        const to = particle.trail[index];
+        const strength = index / particle.trail.length;
+        context.globalAlpha = alpha * strength * 0.42;
+        context.strokeStyle = particle.color;
+        context.lineWidth = 0.5 + particle.radius * strength * 0.45;
+        context.beginPath();
+        context.moveTo(from.x, from.y);
+        context.lineTo(to.x, to.y);
+        context.stroke();
+      }
+
+      context.translate(particle.x, particle.y);
+      context.rotate(time * 0.5 + particle.phase);
+      context.globalAlpha = alpha * 0.72;
+      context.strokeStyle = particle.color;
+      context.lineWidth = 0.7;
+      context.beginPath();
+      context.ellipse(0, 0, particle.radius * 3.2, particle.radius * 1.25, 0, 0, Math.PI * 2);
+      context.stroke();
+      context.fillStyle = particle.color;
+      context.beginPath();
+      context.arc(particle.radius * 3.2, 0, particle.radius * 0.55, 0, Math.PI * 2);
+      context.fill();
+      context.globalAlpha = alpha;
+      context.shadowBlur = 12;
+      context.beginPath();
+      context.arc(0, 0, particle.radius, 0, Math.PI * 2);
+      context.fill();
+      context.restore();
+    }
+
+    for (const spark of decaySparks) {
+      const fade = 1 - spark.age / spark.lifetime;
+      context.save();
+      context.globalAlpha = fade;
+      context.strokeStyle = spark.color;
+      context.lineWidth = 1.2;
+      context.lineCap = "round";
+      context.shadowColor = spark.color;
+      context.shadowBlur = 9;
+      context.beginPath();
+      context.moveTo(spark.x - spark.vx * 0.035, spark.y - spark.vy * 0.035);
+      context.lineTo(spark.x, spark.y);
+      context.stroke();
+      context.fillStyle = "#f4ffff";
+      context.beginPath();
+      context.arc(spark.x, spark.y, 0.9 + fade * 0.7, 0, Math.PI * 2);
+      context.fill();
+      context.restore();
+    }
+    context.restore();
+  }
+
   function drawPlanGrid(time) {
     const centerX = grid.left + (grid.columns * grid.cellSize) / 2;
     const centerY = grid.top + (grid.rows * grid.cellSize) / 2;
@@ -905,6 +1050,27 @@
     context.beginPath();
     context.arc(cursor.x, cursor.y, pulse, 0, Math.PI * 2);
     context.stroke();
+    context.save();
+    context.translate(cursor.x, cursor.y);
+    context.rotate((state.wheelRotation + time * 0.08) % (Math.PI * 2));
+    context.strokeStyle = "rgba(133, 239, 255, 0.88)";
+    context.lineWidth = 1;
+    context.shadowColor = "#54dcff";
+    context.shadowBlur = 9;
+    context.setLineDash([2, 3]);
+    context.lineDashOffset = -state.wheelRotation * 2;
+    context.beginPath();
+    context.arc(0, 0, 13, 0, Math.PI * 2);
+    context.stroke();
+    context.setLineDash([]);
+    for (let spoke = 0; spoke < 8; spoke += 1) {
+      const angle = (Math.PI * 2 * spoke) / 8;
+      context.beginPath();
+      context.moveTo(Math.cos(angle) * 10, Math.sin(angle) * 10);
+      context.lineTo(Math.cos(angle) * 14, Math.sin(angle) * 14);
+      context.stroke();
+    }
+    context.restore();
     context.fillStyle = "#eaffff";
     context.beginPath();
     context.arc(cursor.x, cursor.y, 3, 0, Math.PI * 2);
@@ -921,6 +1087,7 @@
   function draw(time = state.elapsed) {
     drawLabBackdrop(time);
     drawPlanGrid(time);
+    drawIsotopeParticles(time);
   }
 
   function frame(timestamp) {
