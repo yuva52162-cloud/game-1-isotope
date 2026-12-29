@@ -42,7 +42,16 @@
             <p class="eyebrow" id="game-level-label">LEVEL 01 // TERRITORY CALIBRATION</p>
             <h1 id="game-heading-title">Claim the marked zone.</h1>
           </div>
-          <p class="game-hint"><span class="key key-wide">WASD</span> <span class="key key-wide">←↑↓→</span> move <span class="hint-divider">·</span> mouse / wheel</p>
+          <div class="game-tools">
+            <p class="game-hint"><span class="key key-wide">WASD</span> <span class="key key-wide">←↑↓→</span> move <span class="hint-divider">·</span> mouse / wheel</p>
+            <div class="thermal-readout" id="thermal-readout" data-phase="cool" aria-label="Temperature cycle">
+              <span class="thermal-indicator" aria-hidden="true"></span>
+              <span class="thermal-phase" id="temperature-phase" aria-live="polite">COOL / STABLE</span>
+              <strong class="temperature-value" id="temperature-value">18°C</strong>
+              <span class="thermal-meter" aria-hidden="true"><span id="thermal-meter-fill"></span></span>
+              <span class="thermal-explanation" id="temperature-explanation">Cool phase: the grid is stable at full size.</span>
+            </div>
+          </div>
         </div>
 
         <div class="canvas-wrap">
@@ -131,7 +140,7 @@
                   </article>
                   <article class="instruction-step temperature-step">
                     <span class="step-number">04</span>
-                    <div><h3>TEMPERATURE CYCLE</h3><p>Level 01 is fixed at <strong class="temperature-cool">COOL / STABLE</strong>. There is no heat penalty while learning the grid.</p></div>
+                    <div><h3>TEMPERATURE & CONTRACTION</h3><p>The field cycles through cool (18°C), warming, contraction (up to 38°C and 82% grid scale), and recovery. Contraction is visual-only: grid cells, movement, and territory calculations stay stable.</p></div>
                   </article>
                   <article class="instruction-step half-line-step">
                     <span class="step-number">05</span>

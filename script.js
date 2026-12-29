@@ -7,6 +7,11 @@
   const targetAreaElement = document.querySelector("#target-area");
   const remainingAreaElement = document.querySelector("#remaining-area");
   const livesElement = document.querySelector("#lives");
+  const thermalReadout = document.querySelector("#thermal-readout");
+  const temperaturePhaseElement = document.querySelector("#temperature-phase");
+  const temperatureValueElement = document.querySelector("#temperature-value");
+  const temperatureExplanationElement = document.querySelector("#temperature-explanation");
+  const thermalMeterFill = document.querySelector("#thermal-meter-fill");
   const gameLevelLabel = document.querySelector("#game-level-label");
   const instructionsPlayLabel = document.querySelector("#instructions-play-label");
   const overlay = document.querySelector("#game-overlay");
@@ -26,6 +31,15 @@
 
   const world = { width: 800, height: 450 };
   const grid = { columns: 18, rows: 10, cellSize: 32, left: 112, top: 45 };
+  const thermalCycle = {
+    duration: 18,
+    coolEnd: 5,
+    warmEnd: 9,
+    contractEnd: 13,
+    warmTemperature: 30,
+    peakTemperature: 38,
+    contractedScale: 0.82,
+  };
   const levels = {
     calibration: { targetColumns: 7, traces: 5 },
     containment: { targetColumns: 8, traces: 4 },
@@ -63,6 +77,11 @@
     pointerActive: false,
     pointerMovedDuringPress: false,
     elapsed: 0,
+    thermalElapsed: 0,
+    contractionScale: 1,
+    temperatureC: 18,
+    thermalPhase: "cool",
+    thermalPhaseLabel: "COOL / STABLE",
     selectedLevel: "calibration",
     cursor: { column: 11, row: 0 },
     visualCursor: { column: 11, row: 0 },
@@ -109,6 +128,74 @@
     traceButton.disabled = state.mode !== "playing";
   }
 
+  function getThermalReading(elapsed) {
+    const time = elapsed % thermalCycle.duration;
+    const smooth = (progress) => progress * progress * (3 - 2 * progress);
+    if (time < thermalCycle.coolEnd) {
+      return {
+        phase: "cool",
+        label: "COOL / STABLE",
+        temperature: 18,
+        scale: 1,
+        explanation: "Cool phase: the grid is stable at full size.",
+      };
+    }
+    if (time < thermalCycle.warmEnd) {
+      const progress = smooth(
+        (time - thermalCycle.coolEnd) / (thermalCycle.warmEnd - thermalCycle.coolEnd),
+      );
+      return {
+        phase: "warming",
+        label: "WARMING",
+        temperature: 18 + (thermalCycle.warmTemperature - 18) * progress,
+        scale: 1,
+        explanation: "Warming phase: temperature rises while the grid stays expanded.",
+      };
+    }
+    if (time < thermalCycle.contractEnd) {
+      const progress = smooth(
+        (time - thermalCycle.warmEnd) / (thermalCycle.contractEnd - thermalCycle.warmEnd),
+      );
+      return {
+        phase: "contracting",
+        label: "CONTRACTING",
+        temperature: thermalCycle.warmTemperature +
+          (thermalCycle.peakTemperature - thermalCycle.warmTemperature) * progress,
+        scale: 1 - (1 - thermalCycle.contractedScale) * progress,
+        explanation: "Contraction phase: the grid narrows to 82%; territory math stays unchanged.",
+      };
+    }
+    const progress = smooth(
+      (time - thermalCycle.contractEnd) / (thermalCycle.duration - thermalCycle.contractEnd),
+    );
+    return {
+      phase: "recovery",
+      label: "RECOVERY",
+      temperature: thermalCycle.peakTemperature - (thermalCycle.peakTemperature - 18) * progress,
+      scale: thermalCycle.contractedScale + (1 - thermalCycle.contractedScale) * progress,
+      explanation: "Recovery phase: the grid re-expands as the temperature cools.",
+    };
+  }
+
+  function updateThermalHud() {
+    const reading = getThermalReading(state.thermalElapsed);
+    state.contractionScale = reading.scale;
+    state.temperatureC = reading.temperature;
+    state.thermalPhase = reading.phase;
+    state.thermalPhaseLabel = reading.label;
+    const temperatureText = `${Math.round(reading.temperature)}°C`;
+    if (temperatureValueElement.textContent !== temperatureText) {
+      temperatureValueElement.textContent = temperatureText;
+    }
+    if (temperaturePhaseElement.textContent !== reading.label) {
+      temperaturePhaseElement.textContent = reading.label;
+      temperatureExplanationElement.textContent = reading.explanation;
+      thermalReadout.dataset.phase = reading.phase;
+    }
+    thermalMeterFill.style.transform =
+      `scaleX(${(reading.temperature - 18) / (thermalCycle.peakTemperature - 18)})`;
+  }
+
   function getTargetPercent(levelKey = state.selectedLevel) {
     return Math.round((levels[levelKey].targetColumns / grid.columns) * 100);
   }
@@ -141,6 +228,7 @@
     state.mode = "playing";
     const levelNumber = getLevelNumber();
     gameLevelLabel.textContent = `LEVEL ${levelNumber} // ${levelNames[state.selectedLevel]}`;
+    state.thermalElapsed = 0;
     state.tracesRemaining = levels[state.selectedLevel].traces;
     state.claimedCells.clear();
     state.targetCells.clear();
@@ -165,11 +253,13 @@
     }
     state.statusMessage = `Target ${Math.round((state.targetCells.size / (grid.columns * grid.rows)) * 100)}% · press Space or Begin trace`;
     updateHud();
+    updateThermalHud();
     overlay.classList.add("is-hidden");
   }
 
   function update(delta) {
     if (state.mode === "playing") {
+      if (!reduceMotion) state.thermalElapsed += delta;
       const horizontal =
         Number(heldKeys.has("ArrowRight") || heldKeys.has("d")) -
         Number(heldKeys.has("ArrowLeft") || heldKeys.has("a"));
@@ -194,6 +284,7 @@
       }
     }
 
+    updateThermalHud();
     const easing = 1 - Math.exp(-delta * 22);
     state.visualCursor.column += (state.cursor.column - state.visualCursor.column) * easing;
     state.visualCursor.row += (state.cursor.row - state.visualCursor.row) * easing;
@@ -402,9 +493,13 @@
     const offsetY = (bounds.height - world.height * scale) / 2;
     const worldX = (event.clientX - bounds.left - offsetX) / scale;
     const worldY = (event.clientY - bounds.top - offsetY) / scale;
+    const centerX = grid.left + (grid.columns * grid.cellSize) / 2;
+    const centerY = grid.top + (grid.rows * grid.cellSize) / 2;
+    const gridX = centerX + (worldX - centerX) / state.contractionScale;
+    const gridY = centerY + (worldY - centerY) / state.contractionScale;
     const target = {
-      column: Math.max(0, Math.min(grid.columns, Math.round((worldX - grid.left) / grid.cellSize))),
-      row: Math.max(0, Math.min(grid.rows, Math.round((worldY - grid.top) / grid.cellSize))),
+      column: Math.max(0, Math.min(grid.columns, Math.round((gridX - grid.left) / grid.cellSize))),
+      row: Math.max(0, Math.min(grid.rows, Math.round((gridY - grid.top) / grid.cellSize))),
     };
     return target;
   }
@@ -663,6 +758,13 @@
   }
 
   function drawPlanGrid(time) {
+    const centerX = grid.left + (grid.columns * grid.cellSize) / 2;
+    const centerY = grid.top + (grid.rows * grid.cellSize) / 2;
+    context.save();
+    context.translate(centerX, centerY);
+    context.scale(state.contractionScale, state.contractionScale);
+    context.translate(-centerX, -centerY);
+
     const cell = grid.cellSize;
     const right = grid.left + grid.columns * cell;
     const bottom = grid.top + grid.rows * cell;
@@ -735,8 +837,8 @@
     context.fillStyle = "#8cdfff";
     context.fillText(`TARGET TERRITORY  ${Math.round((levels[state.selectedLevel].targetColumns / grid.columns) * 100)}%`, right, grid.top - 13);
     context.textAlign = "left";
-    context.fillStyle = "#7de4ff";
-    context.fillText("COOL / STABLE  ·  18°C", grid.left, bottom + 15);
+    context.fillStyle = state.thermalPhase === "contracting" ? "#ffae91" : "#7de4ff";
+    context.fillText(`${state.thermalPhaseLabel}  ·  ${Math.round(state.temperatureC)}°C`, grid.left, bottom + 15);
 
     if (!state.isTracing) {
       const start = nodeToWorld({ column: targetStart, row: 0 });
@@ -813,6 +915,7 @@
     context.lineWidth = 2;
     context.strokeRect(grid.left, grid.top, right - grid.left, bottom - grid.top);
     context.textAlign = "left";
+    context.restore();
   }
 
   function draw(time = state.elapsed) {
@@ -954,5 +1057,6 @@
 
   resizeCanvas();
   updateHud();
+  updateThermalHud();
   window.requestAnimationFrame(frame);
 })();
