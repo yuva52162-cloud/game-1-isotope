@@ -31,6 +31,13 @@
   const overlay = document.querySelector("#game-overlay");
   const menuScreen = document.querySelector("#menu-screen");
   const instructionsScreen = document.querySelector("#instructions-screen");
+  const resultScreen = document.querySelector("#result-screen");
+  const resultPanel = document.querySelector("#result-panel");
+  const resultStatus = document.querySelector("#result-status");
+  const resultEmblem = document.querySelector("#result-emblem");
+  const resultEyebrow = document.querySelector("#result-eyebrow");
+  const resultTitle = document.querySelector("#result-title");
+  const resultCopy = document.querySelector("#result-copy");
   const objectiveStatus = document.querySelector("#objective-status");
   const traceButton = document.querySelector("#trace-button");
   const menuEyebrow = document.querySelector("#menu-eyebrow");
@@ -42,6 +49,7 @@
   const resultAreaElement = document.querySelector("#result-area");
   const resultTargetElement = document.querySelector("#result-target");
   const resultScoreElement = document.querySelector("#result-score");
+  const resultTimeElement = document.querySelector("#result-time");
   const playButton = document.querySelector("#play-button");
   const playButtonLabel = document.querySelector("#play-button-label");
   const nextLevelButton = document.querySelector("#next-level-button");
@@ -49,11 +57,16 @@
   const instructionsButton = document.querySelector("#instructions-button");
   const instructionsPlayButton = document.querySelector("#instructions-play-button");
   const backButton = document.querySelector("#back-button");
+  const resultReplayButton = document.querySelector("#result-replay-button");
+  const resultRestartButton = document.querySelector("#result-restart-button");
+  const resultContinueButton = document.querySelector("#result-continue-button");
+  const resultMenuButton = document.querySelector("#result-menu-button");
   const levelButtons = document.querySelectorAll("[data-level]");
   const tutorialObjectives = document.querySelector("#tutorial-objectives");
   const tutorialObjectiveItems = tutorialObjectives.querySelectorAll("[data-tutorial-step]");
   const tutorialTerritoryDetail = document.querySelector("#tutorial-territory-detail");
   const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const canvasWrap = document.querySelector(".canvas-wrap");
 
   const world = { width: 800, height: 450 };
   const grid = { columns: 18, rows: 10, cellSize: 32, left: 112, top: 45 };
@@ -382,6 +395,7 @@
     resultAreaElement.textContent = `${state.claimedCells.size}/${totalCells}`;
     resultTargetElement.textContent = `${claimedTargetCells}/${state.targetCells.size}`;
     resultScoreElement.textContent = `${String(state.territoryPercent).padStart(2, "0")}%`;
+    resultTimeElement.textContent = formatRunTimer(state.runElapsed);
   }
 
   function getThermalReading(elapsed) {
@@ -609,41 +623,50 @@
   }
 
   function showOverlay(kind) {
-    menuScreen.hidden = false;
-    instructionsScreen.hidden = true;
     const isResult = kind === "won" || kind === "over";
+    canvasWrap.classList.toggle("has-result", isResult);
+    resizeCanvas();
+    menuScreen.hidden = isResult;
+    instructionsScreen.hidden = true;
+    resultScreen.hidden = !isResult;
     const nextLevelKey = nextLevelKeys[state.selectedLevel];
     const nextLevelUnlocked = Boolean(nextLevelKey && unlockedLevels.has(nextLevelKey));
-    resultSummary.hidden = !isResult;
-    completionBanner.hidden = kind !== "won";
-    menuPanel.classList.toggle("is-complete", kind === "won");
-    nextLevelButton.hidden = !(kind === "won" && nextLevelUnlocked);
-    if (isResult) updateResultSummary();
+    const won = kind === "won";
 
-    if (kind === "won") {
-      const completionLabel = nextLevelUnlocked
+    if (isResult) {
+      updateResultSummary();
+      resultPanel.dataset.outcome = won ? "won" : "over";
+      resultStatus.textContent = won ? "MISSION COMPLETE" : "RUN TERMINATED";
+      resultEmblem.textContent = won ? "✦" : "×";
+      resultEyebrow.textContent = won
+        ? `MISSION COMPLETE // LEVEL ${getLevelNumber()}`
+        : `SURVEY INCOMPLETE // LEVEL ${getLevelNumber()}`;
+      resultTitle.textContent = won ? "TERRITORY SECURED" : "TRACE LIMIT REACHED";
+      completionBanner.hidden = !won;
+      completionBannerLabel.textContent = nextLevelUnlocked
         ? `LEVEL ${getLevelNumber(nextLevelKey)} UNLOCKED`
-        : "TARGET TERRITORY SECURED";
-      completionBannerLabel.textContent = completionLabel;
-      menuEyebrow.textContent = completionLabel;
-      menuCopy.textContent = state.selectedLevel === "calibration"
-        ? `Training complete: ${state.targetCells.size}/${state.targetCells.size} target cells secured. Final territory score: ${state.territoryPercent}%.`
-        : nextLevelUnlocked
-          ? `All target zones secured. Level ${getLevelNumber(nextLevelKey)} is now unlocked. Final territory score: ${state.territoryPercent}%.`
-          : `Excellent survey. You claimed ${state.territoryPercent}% of the isotope grid. Level ${getLevelNumber()} is complete.`;
-      playButtonLabel.textContent = `Restart Level ${getLevelNumber()}`;
-      if (nextLevelUnlocked) nextLevelLabel.textContent = `Continue to Level ${getLevelNumber(nextLevelKey)}`;
-    } else if (kind === "over") {
-      menuEyebrow.textContent = "TRACE LIMIT REACHED";
-      menuCopy.textContent =
-        `Target progress: ${resultTargetElement.textContent} cells. Final territory score: ${state.territoryPercent}%. Restart to try again.`;
-      playButtonLabel.textContent = `Restart Level ${getLevelNumber()}`;
-    } else {
-      const levelNumber = getLevelNumber();
-      menuEyebrow.textContent = `PLANIMETER RIG // LEVEL ${levelNumber}`;
-      menuCopy.textContent = getLevelDescription();
-      playButtonLabel.textContent = `Start level ${levelNumber}`;
+        : won ? "TARGET TERRITORY SECURED" : "";
+      resultCopy.textContent = won
+        ? `All ${state.targetCells.size} target cells secured. Final territory score: ${state.territoryPercent}%.`
+        : `${resultTargetElement.textContent} target cells secured; ${state.targetCells.size - Number(resultTargetElement.textContent.split("/")[0])} remain. Replay this level or return to the sector menu.`;
+      resultContinueButton.hidden = !(won && nextLevelUnlocked);
+      if (nextLevelUnlocked) {
+        resultContinueButton.textContent = `Continue to Level ${getLevelNumber(nextLevelKey)}`;
+      }
+      resultSummary.hidden = false;
+      overlay.classList.remove("is-hidden");
+      resultReplayButton.focus();
+      return;
     }
+
+    resultSummary.hidden = true;
+    completionBanner.hidden = true;
+    menuPanel.classList.remove("is-complete");
+    nextLevelButton.hidden = !(kind === "won" && nextLevelUnlocked);
+    const levelNumber = getLevelNumber();
+    menuEyebrow.textContent = `PLANIMETER RIG // LEVEL ${levelNumber}`;
+    menuCopy.textContent = getLevelDescription();
+    playButtonLabel.textContent = `Start level ${levelNumber}`;
     overlay.classList.remove("is-hidden");
   }
 
@@ -699,11 +722,17 @@
       : `Secure ${targetGroupsByLevel.get(state.selectedLevel).length} zones · avoid ${state.blockedNodes.size} blocked rails · press Space or Begin trace`;
     updateHud();
     updateThermalHud();
+    menuScreen.hidden = true;
+    instructionsScreen.hidden = true;
+    resultScreen.hidden = true;
+    canvasWrap.classList.remove("has-result");
+    resizeCanvas();
     menuPanel.classList.remove("is-complete");
     completionBanner.hidden = true;
     resultSummary.hidden = true;
     nextLevelButton.hidden = true;
     overlay.classList.add("is-hidden");
+    traceButton.focus();
   }
 
   function update(delta) {
@@ -2409,18 +2438,65 @@
   function showInstructions() {
     menuScreen.hidden = true;
     instructionsScreen.hidden = false;
+    resultScreen.hidden = true;
     backButton.focus();
   }
 
   function returnToMenu() {
     instructionsScreen.hidden = true;
     menuScreen.hidden = false;
+    resultScreen.hidden = true;
     instructionsButton.focus();
+  }
+
+  function returnToMainMenu() {
+    state.mode = "ready";
+    state.runElapsed = 0;
+    state.thermalElapsed = 0;
+    state.tracesRemaining = levels[state.selectedLevel].traces;
+    state.territoryPercent = 0;
+    state.claimedCells.clear();
+    state.targetCells = new Set(targetGroupsByLevel.get(state.selectedLevel).flat());
+    state.blockedNodes = new Set(levels[state.selectedLevel].obstacles.map(
+      ([column, row]) => `${column},${row}`,
+    ));
+    state.dynamicHazards = new Map();
+    state.decayIsotopes = [];
+    state.hazardElapsed = 0;
+    state.collisionCooldown = 0;
+    state.isTracing = false;
+    state.trace = [];
+    state.tutorialStep = state.selectedLevel === "calibration" ? 0 : -1;
+    state.cursor = state.selectedLevel === "calibration"
+      ? { column: 0, row: grid.rows }
+      : getStartMarker();
+    state.visualCursor = { ...state.cursor };
+    state.moveTimer = 0;
+    state.moveHoldTime = 0;
+    state.activeMoveDirection = null;
+    state.lastDirection = null;
+    state.wheelRemainder = 0;
+    state.wheelRotation = 0;
+    state.wheelRotationTarget = 0;
+    state.pointerActive = false;
+    state.pointerMovedDuringPress = false;
+    heldKeys.clear();
+    resetDecayIsotopes();
+    resetHalfLifeSimulation();
+    state.statusMessage = `Level ${getLevelNumber()} ready · select Start to begin`;
+    updateHud();
+    updateThermalHud();
+    showOverlay("ready");
+    const selectedButton = [...levelButtons].find(
+      (button) => button.dataset.level === state.selectedLevel,
+    );
+    if (selectedButton) selectedButton.focus();
   }
 
   function selectLevel(button) {
     if (!unlockedLevels.has(button.dataset.level)) return;
     state.selectedLevel = button.dataset.level;
+    resultScreen.hidden = true;
     document.body.dataset.levelTheme = state.selectedLevel;
     levelThemeCaption.textContent = getLevelCaption();
     const levelNumber = getLevelNumber();
@@ -2542,6 +2618,26 @@
   });
   instructionsButton.addEventListener("click", showInstructions);
   backButton.addEventListener("click", returnToMenu);
+  resultReplayButton.addEventListener("click", startGame);
+  resultRestartButton.addEventListener("click", () => {
+    const firstLevelButton = [...levelButtons].find(
+      (button) => button.dataset.level === "calibration",
+    );
+    if (!firstLevelButton) return;
+    selectLevel(firstLevelButton);
+    startGame();
+  });
+  resultMenuButton.addEventListener("click", returnToMainMenu);
+  const continueToNextLevel = () => {
+    const nextLevelKey = nextLevelKeys[state.selectedLevel];
+    const nextLevelButton = [...levelButtons].find(
+      (button) => button.dataset.level === nextLevelKey,
+    );
+    if (!nextLevelButton || !unlockedLevels.has(nextLevelKey)) return;
+    selectLevel(nextLevelButton);
+    startGame();
+  };
+  resultContinueButton.addEventListener("click", continueToNextLevel);
   for (const button of levelButtons) {
     button.addEventListener("click", () => selectLevel(button));
   }
