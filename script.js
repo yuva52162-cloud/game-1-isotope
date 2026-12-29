@@ -13,6 +13,8 @@
   const temperatureExplanationElement = document.querySelector("#temperature-explanation");
   const thermalMeterFill = document.querySelector("#thermal-meter-fill");
   const gameLevelLabel = document.querySelector("#game-level-label");
+  const gameHeadingTitle = document.querySelector("#game-heading-title");
+  const levelThemeCaption = document.querySelector("#level-theme-caption");
   const instructionsPlayLabel = document.querySelector("#instructions-play-label");
   const overlay = document.querySelector("#game-overlay");
   const menuScreen = document.querySelector("#menu-screen");
@@ -303,9 +305,13 @@
 
   function getLevelDescription(levelKey = state.selectedLevel) {
     const targetPercent = getTargetPercent(levelKey);
-    return levelKey === "calibration"
-      ? `Three field objectives teach alignment, boundary tracing, and securing ${targetPercent}% territory.`
-      : `Trace the marked strip and claim ${targetPercent}% of the isotope grid.`;
+    if (levelKey === "calibration") {
+      return `Three field objectives teach alignment, boundary tracing, and securing ${targetPercent}% territory.`;
+    }
+    if (levelKey === "containment") {
+      return `Stabilize the cyclotron chamber by tracing its field boundary and securing ${targetPercent}% of the grid.`;
+    }
+    return `Trace the marked strip and claim ${targetPercent}% of the isotope grid.`;
   }
 
   function getLevelNumber(levelKey = state.selectedLevel) {
@@ -359,7 +365,14 @@
   function startGame() {
     state.mode = "playing";
     const levelNumber = getLevelNumber();
+    document.body.dataset.levelTheme = state.selectedLevel;
+    levelThemeCaption.textContent = state.selectedLevel === "containment"
+      ? "STABILIZE THE VIOLET FIELD"
+      : "TRACE THE BLUE TARGET";
     gameLevelLabel.textContent = `LEVEL ${levelNumber} // ${levelNames[state.selectedLevel]}`;
+    gameHeadingTitle.textContent = state.selectedLevel === "containment"
+      ? "Stabilize the containment field."
+      : "Claim the marked zone.";
     state.thermalElapsed = 0;
     state.tracesRemaining = levels[state.selectedLevel].traces;
     state.claimedCells.clear();
@@ -828,6 +841,119 @@
     context.restore();
   }
 
+  function drawContainmentMachine(x, y, width, height, label, time, side) {
+    context.save();
+    const housing = context.createLinearGradient(x, y, x + width, y + height);
+    housing.addColorStop(0, "rgba(45, 24, 73, 0.96)");
+    housing.addColorStop(0.52, "rgba(13, 10, 28, 0.98)");
+    housing.addColorStop(1, "rgba(38, 17, 61, 0.96)");
+    context.fillStyle = housing;
+    context.strokeStyle = "rgba(191, 111, 255, 0.68)";
+    context.lineWidth = 1.3;
+    context.shadowColor = "#a849ff";
+    context.shadowBlur = 18;
+    context.beginPath();
+    context.roundRect(x, y, width, height, 10);
+    context.fill();
+    context.shadowBlur = 0;
+    context.stroke();
+
+    context.fillStyle = "#e3c3ff";
+    context.font = "7px 'DM Mono', monospace";
+    context.textAlign = "center";
+    context.fillText(label, x + width / 2, y + 13);
+
+    for (let light = 0; light < 4; light += 1) {
+      const active = Math.sin(time * 3 + light * 1.2 + side) > -0.15;
+      context.globalAlpha = active ? 0.95 : 0.28;
+      context.fillStyle = light % 2 ? "#e78cff" : "#b276ff";
+      context.shadowColor = context.fillStyle;
+      context.shadowBlur = active ? 10 : 2;
+      context.beginPath();
+      context.arc(x + 16 + light * 17, y + 25, 2, 0, Math.PI * 2);
+      context.fill();
+    }
+    context.globalAlpha = 1;
+    context.shadowBlur = 0;
+
+    const tubeX = x + width * 0.31;
+    const tubeY = y + 39;
+    const tubeWidth = width * 0.38;
+    const tubeHeight = height * 0.48;
+    context.fillStyle = "rgba(5, 4, 17, 0.94)";
+    context.strokeStyle = "rgba(218, 154, 255, 0.72)";
+    context.beginPath();
+    context.roundRect(tubeX, tubeY, tubeWidth, tubeHeight, tubeWidth / 2);
+    context.fill();
+    context.stroke();
+
+    const containment = 0.48 + Math.sin(time * 1.9 + side) * 0.13;
+    const plasmaY = tubeY + tubeHeight * (1 - containment);
+    const plasma = context.createLinearGradient(tubeX, plasmaY, tubeX + tubeWidth, plasmaY);
+    plasma.addColorStop(0, "rgba(127, 48, 232, 0.38)");
+    plasma.addColorStop(0.5, "rgba(228, 123, 255, 0.9)");
+    plasma.addColorStop(1, "rgba(126, 91, 255, 0.42)");
+    context.save();
+    context.beginPath();
+    context.roundRect(tubeX + 2, tubeY + 2, tubeWidth - 4, tubeHeight - 4, tubeWidth / 2);
+    context.clip();
+    context.fillStyle = plasma;
+    context.fillRect(tubeX, plasmaY, tubeWidth, tubeY + tubeHeight - plasmaY);
+    for (let coil = 0; coil < 6; coil += 1) {
+      const coilY = tubeY + 9 + coil * (tubeHeight - 18) / 5;
+      context.strokeStyle = `rgba(218, 151, 255, ${0.32 + Math.sin(time * 4 + coil) * 0.16})`;
+      context.lineWidth = 1.4;
+      context.beginPath();
+      context.ellipse(tubeX + tubeWidth / 2, coilY, tubeWidth * 0.62, 3.2, 0, 0, Math.PI * 2);
+      context.stroke();
+    }
+    context.restore();
+
+    const pistonY = tubeY + tubeHeight + 8 + Math.sin(time * 2.2 + side) * 5;
+    context.fillStyle = "rgba(85, 49, 125, 0.92)";
+    context.strokeStyle = "rgba(212, 151, 255, 0.82)";
+    context.shadowColor = "#ba6aff";
+    context.shadowBlur = 10;
+    context.beginPath();
+    context.roundRect(x + 17, pistonY, width - 34, 13, 4);
+    context.fill();
+    context.stroke();
+    context.shadowBlur = 0;
+
+    const gearX = x + width / 2;
+    const gearY = y + height - 31;
+    context.save();
+    context.translate(gearX, gearY);
+    context.rotate(time * (side > 0 ? 0.72 : -0.72));
+    context.strokeStyle = "rgba(222, 164, 255, 0.88)";
+    context.shadowColor = "#a849ff";
+    context.shadowBlur = 10;
+    context.lineWidth = 1.4;
+    context.beginPath();
+    context.arc(0, 0, 12, 0, Math.PI * 2);
+    context.stroke();
+    for (let tooth = 0; tooth < 8; tooth += 1) {
+      const angle = (Math.PI * 2 * tooth) / 8;
+      context.beginPath();
+      context.moveTo(Math.cos(angle) * 9, Math.sin(angle) * 9);
+      context.lineTo(Math.cos(angle) * 15, Math.sin(angle) * 15);
+      context.stroke();
+    }
+    context.fillStyle = "#efc9ff";
+    context.beginPath();
+    context.arc(0, 0, 3, 0, Math.PI * 2);
+    context.fill();
+    context.restore();
+
+    const readoutY = y + height - 17;
+    context.fillStyle = "rgba(5, 4, 18, 0.96)";
+    context.fillRect(x + 8, readoutY, width - 16, 11);
+    context.fillStyle = "#dba5ff";
+    context.font = "6px 'DM Mono', monospace";
+    context.fillText(`FIELD ${Math.round(78 + Math.sin(time * 1.6 + side) * 12)}%`, x + width / 2, readoutY + 8);
+    context.restore();
+  }
+
   function drawLightning(startX, startY, endX, endY, time, color) {
     const flicker = 0.38 + Math.abs(Math.sin(time * 12 + startX)) * 0.46;
     const tick = Math.floor(time * 18);
@@ -926,6 +1052,173 @@
     drawLightning(288, 245, 183, 278, time + 1.3, "#4e9dff");
   }
 
+  function drawContainmentCyclotron(time) {
+    context.save();
+    context.translate(world.width / 2, 198);
+    const rings = [
+      { rx: 318, ry: 216, speed: 0.06, color: "rgba(190, 101, 255, 0.38)", width: 7 },
+      { rx: 305, ry: 205, speed: -0.1, color: "rgba(128, 79, 255, 0.62)", width: 2 },
+      { rx: 286, ry: 190, speed: 0.14, color: "rgba(235, 133, 255, 0.28)", width: 1.2 },
+    ];
+    for (const ring of rings) {
+      context.save();
+      context.rotate(time * ring.speed);
+      context.strokeStyle = ring.color;
+      context.lineWidth = ring.width;
+      context.shadowColor = "#b653ff";
+      context.shadowBlur = ring.width > 3 ? 18 : 10;
+      context.beginPath();
+      context.ellipse(0, 0, ring.rx, ring.ry, 0, 0.05, Math.PI * 1.94);
+      context.stroke();
+      context.restore();
+    }
+
+    for (let coil = 0; coil < 12; coil += 1) {
+      const angle = time * 0.18 + (Math.PI * 2 * coil) / 12;
+      const coilX = Math.cos(angle) * 306;
+      const coilY = Math.sin(angle) * 205;
+      const flicker = 0.5 + (Math.sin(time * 4 + coil * 1.7) + 1) * 0.25;
+      context.globalAlpha = flicker;
+      context.fillStyle = coil % 3 === 0 ? "#ffc2ff" : "#b56aff";
+      context.shadowColor = "#c54dff";
+      context.shadowBlur = 12;
+      context.beginPath();
+      context.arc(coilX, coilY, coil % 3 === 0 ? 3 : 2, 0, Math.PI * 2);
+      context.fill();
+    }
+    context.globalAlpha = 1;
+    context.restore();
+
+    drawLightning(106, 170, 142, 194, time, "#c567ff");
+    drawLightning(694, 190, 660, 166, time + 0.8, "#d36aff");
+    drawLightning(86, 316, 122, 298, time + 1.7, "#a865ff");
+    drawLightning(714, 301, 678, 321, time + 2.4, "#e07aff");
+  }
+
+  function drawContainmentBackdrop(time) {
+    context.clearRect(0, 0, world.width, world.height);
+    const background = context.createLinearGradient(0, 0, world.width, world.height);
+    background.addColorStop(0, "#05040f");
+    background.addColorStop(0.48, "#0b0719");
+    background.addColorStop(1, "#080512");
+    context.fillStyle = background;
+    context.fillRect(0, 0, world.width, world.height);
+
+    const nebula = context.createRadialGradient(
+      400 + Math.sin(time * 0.18) * 65,
+      190 + Math.cos(time * 0.14) * 24,
+      12,
+      400,
+      190,
+      360
+    );
+    nebula.addColorStop(0, "rgba(113, 48, 177, 0.22)");
+    nebula.addColorStop(0.52, "rgba(57, 28, 102, 0.14)");
+    nebula.addColorStop(1, "rgba(5, 3, 15, 0)");
+    context.fillStyle = nebula;
+    context.fillRect(0, 0, world.width, world.height);
+
+    context.save();
+    context.strokeStyle = "rgba(168, 111, 240, 0.08)";
+    context.lineWidth = 1;
+    for (let x = 0; x < world.width; x += 48) {
+      context.beginPath();
+      context.moveTo(x, 0);
+      context.lineTo(x, world.height);
+      context.stroke();
+    }
+    for (let y = 16; y < world.height; y += 48) {
+      context.beginPath();
+      context.moveTo(0, y);
+      context.lineTo(world.width, y);
+      context.stroke();
+    }
+    context.restore();
+
+    for (const point of backgroundStars) {
+      const pulse = 0.58 + Math.sin(time * 2.4 + point.x) * 0.42;
+      context.globalAlpha = point.alpha * pulse;
+      context.fillStyle = point.x % 2 < 1 ? "#ead2ff" : "#bd8cff";
+      context.beginPath();
+      context.arc(point.x, point.y, point.radius, 0, Math.PI * 2);
+      context.fill();
+    }
+    context.globalAlpha = 1;
+
+    drawContainmentCyclotron(time);
+    drawContainmentMachine(20, 116, 88, 236, "MAGNETIC COIL", time, 1);
+    drawContainmentMachine(692, 116, 88, 236, "PLASMA DRIVE", time + 0.9, -1);
+
+    const floor = context.createLinearGradient(0, 365, 0, world.height);
+    floor.addColorStop(0, "rgba(73, 37, 106, 0.38)");
+    floor.addColorStop(1, "rgba(6, 4, 17, 0.98)");
+    context.fillStyle = floor;
+    context.fillRect(0, 365, world.width, world.height - 365);
+    context.strokeStyle = "rgba(184, 110, 255, 0.34)";
+    context.beginPath();
+    context.moveTo(0, 365);
+    context.lineTo(world.width, 365);
+    context.stroke();
+    for (let x = -100; x < world.width + 100; x += 72) {
+      context.strokeStyle = "rgba(147, 84, 214, 0.16)";
+      context.beginPath();
+      context.moveTo(400, 365);
+      context.lineTo(x, world.height);
+      context.stroke();
+    }
+  }
+
+  function drawContainmentFrame(time) {
+    const centerX = world.width / 2;
+    const centerY = grid.top + (grid.rows * grid.cellSize) / 2;
+    context.save();
+    context.translate(centerX, centerY);
+    context.rotate(Math.sin(time * 0.12) * 0.008);
+    context.strokeStyle = "rgba(209, 137, 255, 0.62)";
+    context.lineWidth = 1.6;
+    context.shadowColor = "#ad4eff";
+    context.shadowBlur = 13;
+    context.beginPath();
+    context.ellipse(0, 0, 307, 211, 0, 0, Math.PI * 2);
+    context.stroke();
+    context.setLineDash([12, 9]);
+    context.lineDashOffset = -time * 9;
+    context.strokeStyle = "rgba(153, 94, 255, 0.7)";
+    context.lineWidth = 1;
+    context.shadowBlur = 8;
+    context.beginPath();
+    context.ellipse(0, 0, 297, 201, 0, 0, Math.PI * 2);
+    context.stroke();
+    context.restore();
+
+    const anchors = [
+      [grid.left - 10, grid.top - 10],
+      [grid.left + grid.columns * grid.cellSize + 10, grid.top - 10],
+      [grid.left - 10, grid.top + grid.rows * grid.cellSize + 10],
+      [grid.left + grid.columns * grid.cellSize + 10, grid.top + grid.rows * grid.cellSize + 10],
+    ];
+    for (let index = 0; index < anchors.length; index += 1) {
+      const [x, y] = anchors[index];
+      const pulse = 0.7 + Math.sin(time * 3 + index) * 0.3;
+      context.save();
+      context.globalAlpha = pulse;
+      context.fillStyle = "#170d29";
+      context.strokeStyle = "#d294ff";
+      context.lineWidth = 1.5;
+      context.shadowColor = "#bf5dff";
+      context.shadowBlur = 12;
+      context.beginPath();
+      context.arc(x, y, 6, 0, Math.PI * 2);
+      context.fill();
+      context.stroke();
+      context.fillStyle = "#f1d0ff";
+      context.beginPath();
+      context.arc(x, y, 1.6, 0, Math.PI * 2);
+      context.fill();
+      context.restore();
+    }
+  }
+
   function drawLabBackdrop(time) {
     context.clearRect(0, 0, world.width, world.height);
     const background = context.createLinearGradient(0, 0, world.width, world.height);
@@ -994,7 +1287,11 @@
 
   function drawIsotopeParticles(time) {
     context.save();
-    for (const particle of isotopeParticles) {
+    for (let particleIndex = 0; particleIndex < isotopeParticles.length; particleIndex += 1) {
+      const particle = isotopeParticles[particleIndex];
+      const particleColor = state.selectedLevel === "containment"
+        ? ["#d9b3ff", "#c181ff", "#f0b5ff", "#9c7dff"][particleIndex % 4]
+        : particle.color;
       const fadeIn = Math.min(1, particle.age / 0.7);
       const fadeOut = Math.min(1, (particle.lifetime - particle.age) / 0.9);
       const alpha = fadeIn * fadeOut * (0.72 + Math.sin(time * 2 + particle.phase) * 0.18);
@@ -1002,14 +1299,14 @@
 
       context.save();
       context.lineCap = "round";
-      context.shadowColor = particle.color;
+      context.shadowColor = particleColor;
       context.shadowBlur = 9;
       for (let index = 1; index < particle.trail.length; index += 1) {
         const from = particle.trail[index - 1];
         const to = particle.trail[index];
         const strength = index / particle.trail.length;
         context.globalAlpha = alpha * strength * 0.42;
-        context.strokeStyle = particle.color;
+        context.strokeStyle = particleColor;
         context.lineWidth = 0.5 + particle.radius * strength * 0.45;
         context.beginPath();
         context.moveTo(from.x, from.y);
@@ -1020,12 +1317,12 @@
       context.translate(particle.x, particle.y);
       context.rotate(time * 0.5 + particle.phase);
       context.globalAlpha = alpha * 0.72;
-      context.strokeStyle = particle.color;
+      context.strokeStyle = particleColor;
       context.lineWidth = 0.7;
       context.beginPath();
       context.ellipse(0, 0, particle.radius * 3.2, particle.radius * 1.25, 0, 0, Math.PI * 2);
       context.stroke();
-      context.fillStyle = particle.color;
+      context.fillStyle = particleColor;
       context.beginPath();
       context.arc(particle.radius * 3.2, 0, particle.radius * 0.55, 0, Math.PI * 2);
       context.fill();
@@ -1039,12 +1336,13 @@
 
     for (const spark of decaySparks) {
       const fade = 1 - spark.age / spark.lifetime;
+      const sparkColor = state.selectedLevel === "containment" ? "#d890ff" : spark.color;
       context.save();
       context.globalAlpha = fade;
-      context.strokeStyle = spark.color;
+      context.strokeStyle = sparkColor;
       context.lineWidth = 1.2;
       context.lineCap = "round";
-      context.shadowColor = spark.color;
+      context.shadowColor = sparkColor;
       context.shadowBlur = 9;
       context.beginPath();
       context.moveTo(spark.x - spark.vx * 0.035, spark.y - spark.vy * 0.035);
@@ -1060,6 +1358,52 @@
   }
 
   function drawPlanGrid(time) {
+    const containmentTheme = state.selectedLevel === "containment";
+    const palette = containmentTheme
+      ? {
+          gridFill: "rgba(10, 6, 22, 0.94)",
+          claimed: "rgba(168, 77, 255, 0.78)",
+          target: "rgba(115, 48, 177, 0.38)",
+          empty: "rgba(18, 12, 35, 0.82)",
+          stripe: "rgba(204, 139, 255, 0.14)",
+          gridLine: "rgba(190, 132, 239, 0.34)",
+          targetLine: "#dc9cff",
+          targetGlow: "#a84dff",
+          label: "#e1c4ff",
+          targetLabel: "#d7a7ff",
+          temperature: "#d4a3ff",
+          startLine: "rgba(215, 159, 255, 0.62)",
+          startLabel: "#ebcfff",
+          traceGlow: "rgba(182, 91, 255, 0.52)",
+          trace: "#c474ff",
+          traceStart: "#f0cdff",
+          cursor: "#f0d7ff",
+          cursorGlow: "#b968ff",
+          wheel: "rgba(222, 169, 255, 0.9)",
+          border: "rgba(208, 153, 255, 0.62)",
+        }
+      : {
+          gridFill: "rgba(3, 14, 29, 0.91)",
+          claimed: "rgba(38, 173, 232, 0.78)",
+          target: "rgba(18, 106, 167, 0.34)",
+          empty: "rgba(9, 34, 58, 0.68)",
+          stripe: "rgba(79, 205, 255, 0.12)",
+          gridLine: "rgba(112, 204, 247, 0.28)",
+          targetLine: "#60dfff",
+          targetGlow: "#37aef8",
+          label: "#9ceaff",
+          targetLabel: "#8cdfff",
+          temperature: state.thermalPhase === "contracting" ? "#ffae91" : "#7de4ff",
+          startLine: "rgba(98, 221, 255, 0.5)",
+          startLabel: "#a9f4ff",
+          traceGlow: "rgba(54, 220, 255, 0.45)",
+          trace: "#48ddff",
+          traceStart: "#bafaff",
+          cursor: "#c8faff",
+          cursorGlow: "#38ccff",
+          wheel: "rgba(133, 239, 255, 0.88)",
+          border: "rgba(139, 232, 255, 0.48)",
+        };
     const centerX = grid.left + (grid.columns * grid.cellSize) / 2;
     const centerY = grid.top + (grid.rows * grid.cellSize) / 2;
     context.save();
@@ -1074,7 +1418,7 @@
     const targetX = grid.left + targetStart * cell;
     const targetWidth = levels[state.selectedLevel].targetColumns * cell;
 
-    context.fillStyle = "rgba(3, 14, 29, 0.91)";
+    context.fillStyle = palette.gridFill;
     context.fillRect(grid.left, grid.top, right - grid.left, bottom - grid.top);
 
     for (let row = 0; row < grid.rows; row += 1) {
@@ -1082,11 +1426,7 @@
         const key = `${column},${row}`;
         const claimed = state.claimedCells.has(key);
         const target = column >= targetStart;
-        context.fillStyle = claimed
-          ? "rgba(38, 173, 232, 0.78)"
-          : target
-            ? "rgba(18, 106, 167, 0.34)"
-            : "rgba(9, 34, 58, 0.68)";
+        context.fillStyle = claimed ? palette.claimed : target ? palette.target : palette.empty;
         context.fillRect(grid.left + column * cell + 1, grid.top + row * cell + 1, cell - 2, cell - 2);
       }
     }
@@ -1095,7 +1435,7 @@
     context.beginPath();
     context.rect(targetX, grid.top, targetWidth, bottom - grid.top);
     context.clip();
-    context.strokeStyle = "rgba(79, 205, 255, 0.12)";
+    context.strokeStyle = palette.stripe;
     context.lineWidth = 1;
     const stripeOffset = (time * 18) % 24;
     for (let stripe = targetX - (bottom - grid.top); stripe < targetX + targetWidth; stripe += 24) {
@@ -1106,7 +1446,7 @@
     }
     context.restore();
 
-    context.strokeStyle = "rgba(112, 204, 247, 0.28)";
+    context.strokeStyle = palette.gridLine;
     context.lineWidth = 1;
     for (let column = 0; column <= grid.columns; column += 1) {
       const x = grid.left + column * cell;
@@ -1124,36 +1464,36 @@
     }
 
     context.save();
-    context.strokeStyle = "#60dfff";
+    context.strokeStyle = palette.targetLine;
     context.lineWidth = 2;
-    context.shadowColor = "#37aef8";
+    context.shadowColor = palette.targetGlow;
     context.shadowBlur = 11;
     context.strokeRect(targetX + 1, grid.top + 1, targetWidth - 2, bottom - grid.top - 2);
     context.restore();
 
-    context.fillStyle = "#9ceaff";
+    context.fillStyle = palette.label;
     context.font = "8px 'DM Mono', monospace";
     context.textAlign = "left";
     context.fillText(`PLANIMETER GRID  //  ${grid.columns} × ${grid.rows}`, grid.left, grid.top - 13);
     context.textAlign = "right";
-    context.fillStyle = "#8cdfff";
+    context.fillStyle = palette.targetLabel;
     context.fillText(`TARGET TERRITORY  ${Math.round((levels[state.selectedLevel].targetColumns / grid.columns) * 100)}%`, right, grid.top - 13);
     context.textAlign = "left";
-    context.fillStyle = state.thermalPhase === "contracting" ? "#ffae91" : "#7de4ff";
+    context.fillStyle = palette.temperature;
     context.fillText(`${state.thermalPhaseLabel}  ·  ${Math.round(state.temperatureC)}°C`, grid.left, bottom + 15);
 
     if (!state.isTracing) {
       const start = nodeToWorld({ column: targetStart, row: 0 });
       context.save();
       context.setLineDash([5, 6]);
-      context.strokeStyle = "rgba(98, 221, 255, 0.5)";
+      context.strokeStyle = palette.startLine;
       context.lineWidth = 1.5;
       context.beginPath();
       context.moveTo(start.x, start.y);
       context.lineTo(start.x, bottom);
       context.stroke();
       context.restore();
-      context.fillStyle = "#a9f4ff";
+      context.fillStyle = palette.startLabel;
       context.textAlign = "center";
       context.font = "7px 'DM Mono', monospace";
       context.fillText("START", start.x, grid.top + 12);
@@ -1173,36 +1513,36 @@
       });
       context.lineCap = "round";
       context.lineJoin = "round";
-      context.strokeStyle = "rgba(54, 220, 255, 0.45)";
+      context.strokeStyle = palette.traceGlow;
       context.lineWidth = 10;
-      context.shadowColor = "#40dcff";
+      context.shadowColor = palette.trace;
       context.shadowBlur = 22;
       context.stroke();
-      context.strokeStyle = "#48ddff";
+      context.strokeStyle = palette.trace;
       context.lineWidth = 4;
       context.shadowBlur = 12;
       context.stroke();
       context.strokeStyle = "#efffff";
       context.lineWidth = 1.4;
-      context.shadowColor = "#b9f8ff";
+      context.shadowColor = palette.traceStart;
       context.shadowBlur = 7;
       context.stroke();
 
       const start = tracePoints[0];
       context.beginPath();
       context.arc(start.x, start.y, 6 + Math.sin(time * 5) * 1.2, 0, Math.PI * 2);
-      context.strokeStyle = "#bafaff";
+      context.strokeStyle = palette.traceStart;
       context.lineWidth = 1.5;
-      context.shadowColor = "#40dcff";
+      context.shadowColor = palette.trace;
       context.shadowBlur = 16;
       context.stroke();
       context.restore();
     }
 
     context.save();
-    context.strokeStyle = "#c8faff";
+    context.strokeStyle = palette.cursor;
     context.lineWidth = 1.5;
-    context.shadowColor = "#38ccff";
+    context.shadowColor = palette.cursorGlow;
     context.shadowBlur = 16;
     context.beginPath();
     context.arc(cursor.x, cursor.y, pulse, 0, Math.PI * 2);
@@ -1210,9 +1550,9 @@
     context.save();
     context.translate(cursor.x, cursor.y);
     context.rotate((state.wheelRotation + time * 0.08) % (Math.PI * 2));
-    context.strokeStyle = "rgba(133, 239, 255, 0.88)";
+    context.strokeStyle = palette.wheel;
     context.lineWidth = 1;
-    context.shadowColor = "#54dcff";
+    context.shadowColor = palette.cursorGlow;
     context.shadowBlur = 9;
     context.setLineDash([2, 3]);
     context.lineDashOffset = -state.wheelRotation * 2;
@@ -1228,13 +1568,13 @@
       context.stroke();
     }
     context.restore();
-    context.fillStyle = "#eaffff";
+    context.fillStyle = palette.cursor;
     context.beginPath();
     context.arc(cursor.x, cursor.y, 3, 0, Math.PI * 2);
     context.fill();
     context.restore();
 
-    context.strokeStyle = "rgba(139, 232, 255, 0.48)";
+    context.strokeStyle = palette.border;
     context.lineWidth = 2;
     context.strokeRect(grid.left, grid.top, right - grid.left, bottom - grid.top);
     context.textAlign = "left";
@@ -1242,8 +1582,10 @@
   }
 
   function draw(time = state.elapsed) {
-    drawLabBackdrop(time);
+    if (state.selectedLevel === "containment") drawContainmentBackdrop(time);
+    else drawLabBackdrop(time);
     drawPlanGrid(time);
+    if (state.selectedLevel === "containment") drawContainmentFrame(time);
     drawIsotopeParticles(time);
   }
 
@@ -1271,6 +1613,10 @@
   function selectLevel(button) {
     if (!unlockedLevels.has(button.dataset.level)) return;
     state.selectedLevel = button.dataset.level;
+    document.body.dataset.levelTheme = state.selectedLevel;
+    levelThemeCaption.textContent = state.selectedLevel === "containment"
+      ? "STABILIZE THE VIOLET FIELD"
+      : "TRACE THE BLUE TARGET";
     const levelNumber = getLevelNumber();
     menuEyebrow.textContent = `PLANIMETER RIG // LEVEL ${levelNumber}`;
     menuCopy.textContent = getLevelDescription();
