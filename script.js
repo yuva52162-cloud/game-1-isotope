@@ -4,6 +4,8 @@
   const canvas = document.querySelector("#game-canvas");
   const context = canvas.getContext("2d");
   const scoreElement = document.querySelector("#score");
+  const targetAreaElement = document.querySelector("#target-area");
+  const remainingAreaElement = document.querySelector("#remaining-area");
   const livesElement = document.querySelector("#lives");
   const gameLevelLabel = document.querySelector("#game-level-label");
   const instructionsPlayLabel = document.querySelector("#instructions-play-label");
@@ -93,7 +95,14 @@
   }
 
   function updateHud() {
+    const targetArea = levels[state.selectedLevel].targetColumns * grid.rows;
+    const targetCells =
+      state.targetCells.size === targetArea ? [...state.targetCells] : [];
+    const claimedTargetCells = targetCells.filter((key) => state.claimedCells.has(key)).length;
+    const remainingTargetCells = targetArea - claimedTargetCells;
     scoreElement.textContent = `${String(state.territoryPercent).padStart(2, "0")}%`;
+    targetAreaElement.textContent = `${claimedTargetCells}/${targetArea}`;
+    remainingAreaElement.textContent = String(remainingTargetCells);
     livesElement.textContent = String(state.tracesRemaining).padStart(2, "0");
     objectiveStatus.textContent = state.statusMessage;
     traceButton.textContent = state.isTracing ? "Cancel trace" : "Begin trace";
@@ -844,6 +853,7 @@
       levelButton.classList.toggle("is-selected", selected);
       levelButton.setAttribute("aria-pressed", String(selected));
     }
+    updateHud();
   }
 
   window.addEventListener("resize", resizeCanvas);

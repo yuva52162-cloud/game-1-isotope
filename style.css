@@ -76,7 +76,7 @@ button {
 }
 
 .status {
-  gap: 35px;
+  gap: 24px;
 }
 
 .stat {
@@ -90,6 +90,10 @@ button {
   color: var(--muted);
   font: 500 10px "DM Mono", monospace;
   letter-spacing: 0.14em;
+}
+
+.stat-label {
+  white-space: nowrap;
 }
 
 .stat strong {
@@ -715,11 +719,19 @@ kbd {
   }
 
   .topbar {
-    height: 68px;
+    height: auto;
+    min-height: 68px;
+    align-items: stretch;
+    flex-direction: column;
+    justify-content: center;
+    gap: 8px;
+    padding: 9px 0;
   }
 
   .status {
-    gap: 18px;
+    width: 100%;
+    justify-content: space-between;
+    gap: 12px;
   }
 
   .game-panel {
@@ -859,11 +871,17 @@ kbd {
   }
 
   .status {
-    gap: 12px;
+    gap: 7px;
   }
 
   .stat-label {
-    font-size: 8px;
+    font-size: 7px;
+    letter-spacing: 0.06em;
+  }
+
+  .stat strong {
+    font-size: 12px;
+    letter-spacing: 0.04em;
   }
 
   .page-footer {
