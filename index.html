@@ -3,18 +3,18 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="theme-color" content="#090d1b">
-    <meta name="description" content="A responsive canvas game starter.">
-    <title>Star Catcher — Canvas Game</title>
+    <meta name="theme-color" content="#06121d">
+    <meta name="description" content="Catch glowing particles in a neon isotope laboratory.">
+    <title>Isotope Lab — Neon Cyclotron</title>
     <link rel="stylesheet" href="style.css">
     <script src="script.js" defer></script>
   </head>
   <body>
     <main class="game-shell">
       <header class="topbar">
-        <a class="brand" href="#" aria-label="Star Catcher home">
-          <span class="brand-mark" aria-hidden="true">✦</span>
-          <span>STAR CATCHER</span>
+        <a class="brand" href="#" aria-label="Isotope Lab home">
+          <span class="brand-mark" aria-hidden="true">◎</span>
+          <span>ISOTOPE LAB</span>
         </a>
         <div class="status" aria-label="Game status">
           <div class="stat">
@@ -28,38 +28,38 @@
         </div>
       </header>
 
-      <section class="game-panel" aria-label="Star Catcher game">
+      <section class="game-panel" aria-label="Isotope Lab game">
         <div class="game-heading">
           <div>
-            <p class="eyebrow">A LITTLE COSMIC ARCADE</p>
-            <h1>Catch the stars.</h1>
+            <p class="eyebrow">PARTICLE CONTAINMENT // ACTIVE</p>
+            <h1>Catch the particles.</h1>
           </div>
           <p class="game-hint"><span class="key">←</span> <span class="key">→</span> move <span class="hint-divider">·</span> or drag</p>
         </div>
 
         <div class="canvas-wrap">
-          <canvas id="game-canvas" aria-label="Game area. Move the catcher to collect falling stars." role="img"></canvas>
+          <canvas id="game-canvas" aria-label="Animated isotope laboratory game. Move the catcher to collect glowing particles." role="img"></canvas>
           <div class="overlay" id="game-overlay">
             <div class="overlay-card">
-              <span class="overlay-icon" aria-hidden="true">✦</span>
-              <p class="eyebrow" id="overlay-eyebrow">READY WHEN YOU ARE</p>
-              <h2 id="overlay-title">Make a little magic.</h2>
-              <p class="overlay-copy" id="overlay-copy">Catch falling stars. Miss three and the night is over.</p>
-              <button class="play-button" id="play-button" type="button">Start game <span aria-hidden="true">→</span></button>
+              <span class="overlay-icon" aria-hidden="true">◎</span>
+              <p class="eyebrow" id="overlay-eyebrow">REACTOR STANDING BY</p>
+              <h2 id="overlay-title">Calibrate the core.</h2>
+              <p class="overlay-copy" id="overlay-copy">Catch drifting isotope particles. Let three pass and containment fails.</p>
+              <button class="play-button" id="play-button" type="button">Engage reactor <span aria-hidden="true">→</span></button>
             </div>
           </div>
         </div>
 
         <footer class="game-footer">
-          <span>Collect stars to build your score</span>
+          <span>Collect particles to build your score</span>
           <span class="footer-dot" aria-hidden="true"></span>
-          <span>Miss three and it's game over</span>
+          <span>Containment limit: 3 leaks</span>
         </footer>
       </section>
 
       <footer class="page-footer">
-        <span>TAKE A BREATH. TAKE YOUR TIME.</span>
-        <span>BUILT FOR THE STARS <span class="footer-star" aria-hidden="true">✦</span></span>
+        <span>ION ACCELERATOR // ONLINE</span>
+        <span>NEON ISOTOPE LAB <span class="footer-star" aria-hidden="true">✦</span></span>
       </footer>
     </main>
   </body>
