@@ -21,8 +21,17 @@
   const traceButton = document.querySelector("#trace-button");
   const menuEyebrow = document.querySelector("#menu-eyebrow");
   const menuCopy = document.querySelector("#menu-copy");
+  const menuPanel = document.querySelector("#menu-panel");
+  const completionBanner = document.querySelector("#completion-banner");
+  const completionBannerLabel = document.querySelector("#completion-banner-label");
+  const resultSummary = document.querySelector("#result-summary");
+  const resultAreaElement = document.querySelector("#result-area");
+  const resultTargetElement = document.querySelector("#result-target");
+  const resultScoreElement = document.querySelector("#result-score");
   const playButton = document.querySelector("#play-button");
   const playButtonLabel = document.querySelector("#play-button-label");
+  const nextLevelButton = document.querySelector("#next-level-button");
+  const nextLevelLabel = document.querySelector("#next-level-label");
   const instructionsButton = document.querySelector("#instructions-button");
   const instructionsPlayButton = document.querySelector("#instructions-play-button");
   const backButton = document.querySelector("#back-button");
@@ -54,6 +63,15 @@
     critical: "CRITICAL MASS",
   };
   const levelKeys = Object.keys(levels);
+  const progressStorageKey = "isotope-lab-level-02-unlocked";
+  const unlockedLevels = new Set(["calibration", "critical"]);
+  try {
+    if (window.localStorage.getItem(progressStorageKey) === "true") {
+      unlockedLevels.add("containment");
+    }
+  } catch (error) {
+    console.warn("Level progress could not be loaded from local storage.", error);
+  }
   const keyDirections = {
     ArrowLeft: [-1, 0],
     a: [-1, 0],
@@ -173,6 +191,44 @@
     }
   }
 
+  function updateLevelAvailability() {
+    for (const button of levelButtons) {
+      const levelKey = button.dataset.level;
+      const unlocked = unlockedLevels.has(levelKey);
+      button.disabled = !unlocked;
+      button.classList.toggle("is-locked", !unlocked);
+      button.setAttribute("aria-disabled", String(!unlocked));
+      const status = button.querySelector("[data-level-status]");
+      if (status) {
+        status.textContent = levelKey === "containment"
+          ? unlocked ? "UNLOCKED" : "LOCKED"
+          : "";
+      }
+    }
+  }
+
+  function unlockLevel(levelKey) {
+    if (unlockedLevels.has(levelKey)) return false;
+    unlockedLevels.add(levelKey);
+    if (levelKey === "containment") {
+      try {
+        window.localStorage.setItem(progressStorageKey, "true");
+      } catch (error) {
+        console.warn("Level progress could not be saved to local storage.", error);
+      }
+    }
+    updateLevelAvailability();
+    return true;
+  }
+
+  function updateResultSummary() {
+    const totalCells = grid.columns * grid.rows;
+    const claimedTargetCells = [...state.targetCells].filter((key) => state.claimedCells.has(key)).length;
+    resultAreaElement.textContent = `${state.claimedCells.size}/${totalCells}`;
+    resultTargetElement.textContent = `${claimedTargetCells}/${state.targetCells.size}`;
+    resultScoreElement.textContent = `${String(state.territoryPercent).padStart(2, "0")}%`;
+  }
+
   function getThermalReading(elapsed) {
     const time = elapsed % thermalCycle.duration;
     const smooth = (progress) => progress * progress * (3 - 2 * progress);
@@ -263,16 +319,34 @@
   function showOverlay(kind) {
     menuScreen.hidden = false;
     instructionsScreen.hidden = true;
+    const isResult = kind === "won" || kind === "over";
+    resultSummary.hidden = !isResult;
+    completionBanner.hidden = kind !== "won";
+    menuPanel.classList.toggle("is-complete", kind === "won");
+    nextLevelButton.hidden = !(
+      kind === "won" &&
+      state.selectedLevel === "calibration" &&
+      unlockedLevels.has("containment")
+    );
+    if (isResult) updateResultSummary();
+
     if (kind === "won") {
-      menuEyebrow.textContent = "TARGET TERRITORY SECURED";
+      completionBannerLabel.textContent = state.selectedLevel === "calibration"
+        ? "LEVEL 02 UNLOCKED"
+        : "TARGET TERRITORY SECURED";
+      menuEyebrow.textContent = state.selectedLevel === "calibration"
+        ? "LEVEL 02 UNLOCKED"
+        : "TARGET TERRITORY SECURED";
       menuCopy.textContent = state.selectedLevel === "calibration"
-        ? `Training complete. You aligned the planimeter, traced a boundary, and claimed ${state.territoryPercent}% territory.`
+        ? `Training complete: ${state.targetCells.size}/${state.targetCells.size} target cells secured. Final territory score: ${state.territoryPercent}%.`
         : `Excellent survey. You claimed ${state.territoryPercent}% of the isotope grid. Level ${getLevelNumber()} is complete.`;
-      playButtonLabel.textContent = "Survey again";
+      playButtonLabel.textContent = `Restart Level ${getLevelNumber()}`;
+      nextLevelLabel.textContent = "Continue to Level 02";
     } else if (kind === "over") {
       menuEyebrow.textContent = "TRACE LIMIT REACHED";
-      menuCopy.textContent = `You secured ${state.territoryPercent}% territory. Recalibrate the planimeter and try again.`;
-      playButtonLabel.textContent = "Retry level";
+      menuCopy.textContent =
+        `Target progress: ${resultTargetElement.textContent} cells. Final territory score: ${state.territoryPercent}%. Restart to try again.`;
+      playButtonLabel.textContent = `Restart Level ${getLevelNumber()}`;
     } else {
       const levelNumber = getLevelNumber();
       menuEyebrow.textContent = `PLANIMETER RIG // LEVEL ${levelNumber}`;
@@ -315,6 +389,10 @@
       : `Target ${Math.round((state.targetCells.size / (grid.columns * grid.rows)) * 100)}% · press Space or Begin trace`;
     updateHud();
     updateThermalHud();
+    menuPanel.classList.remove("is-complete");
+    completionBanner.hidden = true;
+    resultSummary.hidden = true;
+    nextLevelButton.hidden = true;
     overlay.classList.add("is-hidden");
   }
 
@@ -528,7 +606,10 @@
     const territory = updateTerritory();
     if (territory.claimedTargetCells === state.targetCells.size) {
       state.mode = "won";
-      if (state.selectedLevel === "calibration") state.tutorialStep = 3;
+      if (state.selectedLevel === "calibration") {
+        state.tutorialStep = 3;
+        unlockLevel("containment");
+      }
       state.statusMessage = state.selectedLevel === "calibration"
         ? `Tutorial complete · ${state.territoryPercent}% territory claimed`
         : `Target secured · ${state.territoryPercent}% territory claimed`;
@@ -1188,12 +1269,17 @@
   }
 
   function selectLevel(button) {
+    if (!unlockedLevels.has(button.dataset.level)) return;
     state.selectedLevel = button.dataset.level;
     const levelNumber = getLevelNumber();
     menuEyebrow.textContent = `PLANIMETER RIG // LEVEL ${levelNumber}`;
     menuCopy.textContent = getLevelDescription();
     playButtonLabel.textContent = `Start level ${levelNumber}`;
     instructionsPlayLabel.textContent = `Start level ${levelNumber}`;
+    nextLevelButton.hidden = true;
+    resultSummary.hidden = true;
+    completionBanner.hidden = true;
+    menuPanel.classList.remove("is-complete");
     for (const levelButton of levelButtons) {
       const selected = levelButton === button;
       levelButton.classList.toggle("is-selected", selected);
@@ -1280,6 +1366,12 @@
   }, { passive: false });
   playButton.addEventListener("click", startGame);
   instructionsPlayButton.addEventListener("click", startGame);
+  nextLevelButton.addEventListener("click", () => {
+    const levelTwoButton = [...levelButtons].find((button) => button.dataset.level === "containment");
+    if (!levelTwoButton || !unlockedLevels.has("containment")) return;
+    selectLevel(levelTwoButton);
+    startGame();
+  });
   traceButton.addEventListener("click", () => {
     if (state.isTracing) cancelTrace();
     else beginTrace();
@@ -1298,6 +1390,7 @@
     }
   });
 
+  updateLevelAvailability();
   resizeCanvas();
   updateHud();
   updateThermalHud();

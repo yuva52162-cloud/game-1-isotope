@@ -73,7 +73,7 @@
           <canvas id="game-canvas" aria-label="Isotope laboratory territory grid. Move the planimeter from the marked boundary and trace the highlighted target zone." role="img"></canvas>
           <div class="overlay" id="game-overlay">
             <section class="menu-screen" id="menu-screen" aria-labelledby="menu-title">
-              <div class="menu-panel">
+              <div class="menu-panel" id="menu-panel">
                 <div class="menu-topline">
                   <span class="lab-code"><span class="code-dot"></span> NCL-04 <span class="code-divider">/</span> PLANIMETER RIG</span>
                   <span class="system-status"><span class="status-pulse"></span> SYSTEM READY</span>
@@ -82,8 +82,16 @@
                 <div class="menu-layout">
                   <div class="menu-intro">
                     <p class="eyebrow" id="menu-eyebrow">PLANIMETER RIG // LEVEL 01</p>
+                    <div class="completion-banner" id="completion-banner" hidden aria-live="polite">
+                      <span aria-hidden="true">✦</span><strong id="completion-banner-label">LEVEL 02 UNLOCKED</strong><span aria-hidden="true">✦</span>
+                    </div>
                     <h2 class="menu-title" id="menu-title"><span>ISOTOPE</span><span class="title-accent">RUNNER</span></h2>
                     <p class="intro-copy" id="menu-copy">Three field objectives teach alignment, boundary tracing, and securing 39% territory.</p>
+                    <div class="result-summary" id="result-summary" hidden aria-label="Run score">
+                      <div><span>GRID AREA</span><strong id="result-area">0/180</strong></div>
+                      <div><span>TARGET</span><strong id="result-target">0/70</strong></div>
+                      <div><span>SCORE</span><strong id="result-score">00%</strong></div>
+                    </div>
                     <div class="feature-tags" aria-label="Game features">
                       <span>▦ PLANIMETER GRID</span>
                       <span>↗ TERRITORY TARGET</span>
@@ -102,22 +110,27 @@
                         <span class="level-meter meter-one" aria-label="Easy"></span>
                         <span class="level-check" aria-hidden="true">✓</span>
                       </button>
-                      <button class="level-button" type="button" data-level="containment" aria-pressed="false">
+                      <button class="level-button is-locked" type="button" data-level="containment" aria-pressed="false" aria-disabled="true" disabled>
                         <span class="level-index">02</span>
                         <span class="level-details"><strong>CONTAINMENT</strong><small>Level 02 · 44% target · 4 traces</small></span>
                         <span class="level-meter meter-two" aria-label="Medium"></span>
+                        <span class="level-status" data-level-status="containment">LOCKED</span>
                         <span class="level-check" aria-hidden="true">✓</span>
                       </button>
                       <button class="level-button" type="button" data-level="critical" aria-pressed="false">
                         <span class="level-index">03</span>
                         <span class="level-details"><strong>CRITICAL MASS</strong><small>Level 03 · 50% target · 3 traces</small></span>
                         <span class="level-meter meter-three" aria-label="Hard"></span>
+                        <span class="level-status" data-level-status="critical"></span>
                         <span class="level-check" aria-hidden="true">✓</span>
                       </button>
                     </div>
                     <div class="menu-actions">
                       <button class="play-button menu-start" id="play-button" type="button">
                         <span id="play-button-label">Start level 01</span><span class="button-arrow" aria-hidden="true">↗</span>
+                      </button>
+                      <button class="play-button next-level-button" id="next-level-button" type="button" hidden>
+                        <span id="next-level-label">Continue to Level 02</span><span class="button-arrow" aria-hidden="true">↗</span>
                       </button>
                       <button class="instructions-button" id="instructions-button" type="button">
                         <span class="help-icon" aria-hidden="true">?</span> How to play
