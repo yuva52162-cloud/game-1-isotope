@@ -1318,6 +1318,68 @@ body[data-level-theme="containment"] .next-level-button {
   color: #efd9ff;
 }
 
+body[data-level-theme="critical"] {
+  --muted: #bc928a;
+  --line: rgba(255, 125, 101, 0.2);
+  --accent: #ff8068;
+  background:
+    radial-gradient(ellipse at 50% 42%, rgba(144, 48, 47, 0.2), transparent 54%),
+    radial-gradient(ellipse at 12% 72%, rgba(150, 43, 61, 0.14), transparent 38%),
+    #10080d;
+}
+
+body[data-level-theme="critical"] .brand-mark {
+  border-color: rgba(255, 142, 116, 0.58);
+  box-shadow: inset 0 0 12px rgba(255, 96, 78, 0.16), 0 0 16px rgba(255, 96, 78, 0.18);
+}
+
+body[data-level-theme="critical"] .canvas-wrap {
+  border-color: rgba(255, 126, 99, 0.42);
+  background: #10080d;
+  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.54), 0 0 38px rgba(230, 69, 63, 0.14), inset 0 0 70px rgba(132, 38, 42, 0.17);
+}
+
+body[data-level-theme="critical"] .thermal-readout {
+  --thermal-accent: #ff9a79;
+  border-color: rgba(255, 132, 106, 0.38);
+  background: rgba(30, 11, 17, 0.84);
+  box-shadow: inset 0 0 16px rgba(255, 86, 73, 0.08), 0 0 14px rgba(214, 59, 57, 0.08);
+}
+
+body[data-level-theme="critical"] .trace-button {
+  border-color: rgba(255, 136, 108, 0.56);
+  background: rgba(121, 42, 43, 0.36);
+  color: #ffd1bc;
+}
+
+body[data-level-theme="critical"] .trace-button:hover:not(:disabled) {
+  border-color: rgba(255, 179, 144, 0.92);
+  background: rgba(156, 49, 48, 0.5);
+  box-shadow: 0 0 16px rgba(255, 91, 77, 0.24);
+}
+
+body[data-level-theme="critical"] .level-button.is-selected {
+  border-color: rgba(255, 143, 111, 0.72);
+  background: linear-gradient(90deg, rgba(196, 67, 59, 0.2), rgba(75, 35, 44, 0.6));
+  box-shadow: inset 0 0 18px rgba(255, 92, 75, 0.1), 0 0 15px rgba(226, 72, 65, 0.12);
+}
+
+body[data-level-theme="critical"] .level-button.is-selected .level-index,
+body[data-level-theme="critical"] .footer-star {
+  color: #ff9f80;
+}
+
+body[data-level-theme="critical"] .play-button {
+  border-color: rgba(255, 188, 154, 0.86);
+  background: linear-gradient(115deg, #dd684f, #f39869);
+  box-shadow: 0 0 18px rgba(232, 93, 72, 0.24), inset 0 1px rgba(255, 255, 255, 0.5);
+  color: #210c0d;
+}
+
+body[data-level-theme="critical"] .play-button:hover {
+  box-shadow: 0 0 26px rgba(255, 102, 80, 0.38), inset 0 1px rgba(255, 255, 255, 0.65);
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

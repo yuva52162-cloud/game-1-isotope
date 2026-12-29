@@ -112,16 +112,16 @@
                       </button>
                       <button class="level-button is-locked" type="button" data-level="containment" aria-pressed="false" aria-disabled="true" disabled>
                         <span class="level-index">02</span>
-                        <span class="level-details"><strong>CONTAINMENT</strong><small>Level 02 · 44% target · 4 traces</small></span>
+                        <span class="level-details"><strong>CONTAINMENT</strong><small>Level 02 · 3 zones · 5 hazards · 4 traces</small></span>
                         <span class="level-meter meter-two" aria-label="Medium"></span>
                         <span class="level-status" data-level-status="containment">LOCKED</span>
                         <span class="level-check" aria-hidden="true">✓</span>
                       </button>
-                      <button class="level-button" type="button" data-level="critical" aria-pressed="false">
+                      <button class="level-button is-locked" type="button" data-level="critical" aria-pressed="false" aria-disabled="true" disabled>
                         <span class="level-index">03</span>
-                        <span class="level-details"><strong>CRITICAL MASS</strong><small>Level 03 · 50% target · 3 traces</small></span>
+                        <span class="level-details"><strong>CRITICAL MASS</strong><small>Level 03 · 4 zones · 16 hazards · 4 traces</small></span>
                         <span class="level-meter meter-three" aria-label="Hard"></span>
-                        <span class="level-status" data-level-status="critical"></span>
+                        <span class="level-status" data-level-status="critical">LOCKED</span>
                         <span class="level-check" aria-hidden="true">✓</span>
                       </button>
                     </div>
@@ -149,9 +149,9 @@
                   <span class="system-status"><span class="status-pulse"></span> QUICK BRIEFING</span>
                 </div>
                 <div class="instructions-heading">
-                  <p class="eyebrow">LEVEL 01 // PLANIMETER TRAINING</p>
+                  <p class="eyebrow">FIELD GUIDE // ALL SECTORS</p>
                   <h2 class="menu-title instructions-title" id="instructions-title">FIELD <span class="title-accent">MANUAL</span></h2>
-                  <p class="intro-copy">The blue thermal field is locked to a cool, stable cycle for your first territory survey.</p>
+                  <p class="intro-copy">Learn the planimeter controls. Later sectors add fractured target zones, blocked rails, and tighter trace limits.</p>
                 </div>
                 <div class="instruction-list">
                   <article class="instruction-step">
@@ -164,7 +164,7 @@
                   </article>
                   <article class="instruction-step">
                     <span class="step-number">03</span>
-                    <div><h3>TERRITORY CALCULATION</h3><p>Closed loops claim grid cells. Fill the blue target strip to reach 39% territory and complete the level.</p></div>
+                    <div><h3>TERRITORY CALCULATION</h3><p>Closed loops claim the smaller enclosed region. Secure every marked target cell; advanced sectors split targets into several irregular zones.</p></div>
                   </article>
                   <article class="instruction-step temperature-step">
                     <span class="step-number">04</span>
@@ -172,7 +172,11 @@
                   </article>
                   <article class="instruction-step half-line-step">
                     <span class="step-number">05</span>
-                    <div><h3>HALF-LINE MECHANICS</h3><p>Trace straight down from the start marker to the opposite rail. This divides the grid and claims the highlighted right-hand target.</p></div>
+                    <div><h3>BOUNDARY ROUTING</h3><p>Start on any open boundary node and connect your trace to a different boundary edge. Use each route to isolate a target pocket without crossing your own path.</p></div>
+                  </article>
+                  <article class="instruction-step hazard-step">
+                    <span class="step-number">06</span>
+                    <div><h3>OBSTACLES & PROGRESSION</h3><p>Red or violet hazard nodes block movement and traces. Level 02 has three jagged zones and five hazards; Level 03 has four zones and sixteen hazards, with four traces to secure them.</p></div>
                   </article>
                 </div>
                 <div class="instruction-actions">

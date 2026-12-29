@@ -55,21 +55,67 @@
     contractedScale: 0.82,
   };
   const levels = {
-    calibration: { targetColumns: 7, traces: 5 },
-    containment: { targetColumns: 8, traces: 4 },
-    critical: { targetColumns: 9, traces: 3 },
+    calibration: { targetColumns: 7, traces: 5, obstacles: [] },
+    containment: {
+      traces: 4,
+      start: { column: 7, row: 0 },
+      targetShapes: [
+        { left: 0, top: 0, rows: ["#####..", "#######", "#######", "#######", "#####.."] },
+        { left: 12, top: 0, rows: ["..####", "######", "######", "..####"] },
+        { left: 12, top: 6, rows: ["####..", "######", "######", "####.."] },
+      ],
+      obstacles: [[8, 2], [9, 2], [8, 3], [9, 3], [8, 4]],
+    },
+    critical: {
+      traces: 4,
+      start: { column: 5, row: 0 },
+      targetShapes: [
+        { left: 0, top: 0, rows: ["###..", "#####", "#####", "#####", "###.."] },
+        { left: 13, top: 0, rows: ["..###", "#####", "#####", "#####", "..###"] },
+        { left: 0, top: 5, rows: ["###..", "#####", "#####", "#####", "###.."] },
+        { left: 13, top: 5, rows: ["..###", "#####", "#####", "#####", "..###"] },
+      ],
+      obstacles: [
+        [6, 2], [7, 2], [8, 2], [9, 2], [10, 2], [11, 2],
+        [6, 3], [8, 3], [9, 3], [11, 3],
+        [6, 6], [7, 6], [8, 6], [9, 6], [10, 6], [11, 6],
+      ],
+    },
   };
   const levelNames = {
     calibration: "TERRITORY CALIBRATION",
     containment: "FIELD CONTAINMENT",
     critical: "CRITICAL MASS",
   };
+  const nextLevelKeys = { calibration: "containment", containment: "critical" };
   const levelKeys = Object.keys(levels);
-  const progressStorageKey = "isotope-lab-level-02-unlocked";
-  const unlockedLevels = new Set(["calibration", "critical"]);
+  const progressStorageKeys = {
+    containment: "isotope-lab-level-02-unlocked",
+    critical: "isotope-lab-level-03-unlocked",
+  };
+  const unlockedLevels = new Set(["calibration"]);
+  function buildTargetGroups(level) {
+    if (level.targetShapes) {
+      return level.targetShapes.map((shape) => shape.rows.flatMap((row, rowIndex) =>
+        [...row].flatMap((cell, columnIndex) => cell === "#"
+          ? [`${shape.left + columnIndex},${shape.top + rowIndex}`]
+          : []),
+      ));
+    }
+
+    const firstColumn = grid.columns - level.targetColumns;
+    return [Array.from({ length: level.targetColumns * grid.rows }, (_, index) =>
+      `${firstColumn + (index % level.targetColumns)},${Math.floor(index / level.targetColumns)}`,
+    )];
+  }
+  const targetGroupsByLevel = new Map(
+    levelKeys.map((levelKey) => [levelKey, buildTargetGroups(levels[levelKey])]),
+  );
   try {
-    if (window.localStorage.getItem(progressStorageKey) === "true") {
-      unlockedLevels.add("containment");
+    for (const levelKey of ["containment", "critical"]) {
+      if (window.localStorage.getItem(progressStorageKeys[levelKey]) === "true") {
+        unlockedLevels.add(levelKey);
+      }
     }
   } catch (error) {
     console.warn("Level progress could not be loaded from local storage.", error);
@@ -129,6 +175,7 @@
     tracesRemaining: levels.calibration.traces,
     claimedCells: new Set(),
     targetCells: new Set(),
+    blockedNodes: new Set(),
     territoryPercent: 0,
     statusMessage: "Level 01 target: claim the highlighted territory",
   };
@@ -153,16 +200,22 @@
   }
 
   function updateHud() {
-    const targetArea = levels[state.selectedLevel].targetColumns * grid.rows;
+    const targetGroups = targetGroupsByLevel.get(state.selectedLevel);
+    const targetArea = targetGroups.reduce((total, group) => total + group.length, 0);
     const targetCells =
       state.targetCells.size === targetArea ? [...state.targetCells] : [];
     const claimedTargetCells = targetCells.filter((key) => state.claimedCells.has(key)).length;
     const remainingTargetCells = targetArea - claimedTargetCells;
+    const securedZones = targetGroups.filter((group) =>
+      group.every((key) => state.claimedCells.has(key)),
+    ).length;
     scoreElement.textContent = `${String(state.territoryPercent).padStart(2, "0")}%`;
     targetAreaElement.textContent = `${claimedTargetCells}/${targetArea}`;
     remainingAreaElement.textContent = String(remainingTargetCells);
     livesElement.textContent = String(state.tracesRemaining).padStart(2, "0");
-    objectiveStatus.textContent = state.statusMessage;
+    objectiveStatus.textContent = targetGroups.length > 1
+      ? `${state.statusMessage} · zones ${securedZones}/${targetGroups.length}`
+      : state.statusMessage;
     traceButton.textContent = state.isTracing ? "Cancel trace" : "Begin trace";
     traceButton.disabled = state.mode !== "playing";
     updateTutorial(remainingTargetCells);
@@ -189,7 +242,8 @@
     } else if (state.tutorialStep >= 2) {
       tutorialTerritoryDetail.textContent = `${remainingTargetCells} target cells left to claim`;
     } else {
-      tutorialTerritoryDetail.textContent = `Secure all ${levels.calibration.targetColumns * grid.rows} target cells`;
+      tutorialTerritoryDetail.textContent =
+        `Secure all ${targetGroupsByLevel.get("calibration")[0].length} target cells`;
     }
   }
 
@@ -202,9 +256,9 @@
       button.setAttribute("aria-disabled", String(!unlocked));
       const status = button.querySelector("[data-level-status]");
       if (status) {
-        status.textContent = levelKey === "containment"
-          ? unlocked ? "UNLOCKED" : "LOCKED"
-          : "";
+        status.textContent = levelKey === "calibration"
+          ? ""
+          : unlocked ? "UNLOCKED" : "LOCKED";
       }
     }
   }
@@ -212,9 +266,9 @@
   function unlockLevel(levelKey) {
     if (unlockedLevels.has(levelKey)) return false;
     unlockedLevels.add(levelKey);
-    if (levelKey === "containment") {
+    if (progressStorageKeys[levelKey]) {
       try {
-        window.localStorage.setItem(progressStorageKey, "true");
+        window.localStorage.setItem(progressStorageKeys[levelKey], "true");
       } catch (error) {
         console.warn("Level progress could not be saved to local storage.", error);
       }
@@ -300,7 +354,9 @@
   }
 
   function getTargetPercent(levelKey = state.selectedLevel) {
-    return Math.round((levels[levelKey].targetColumns / grid.columns) * 100);
+    const targetArea = targetGroupsByLevel.get(levelKey)
+      .reduce((total, group) => total + group.length, 0);
+    return Math.round((targetArea / (grid.columns * grid.rows)) * 100);
   }
 
   function getLevelDescription(levelKey = state.selectedLevel) {
@@ -309,9 +365,21 @@
       return `Three field objectives teach alignment, boundary tracing, and securing ${targetPercent}% territory.`;
     }
     if (levelKey === "containment") {
-      return `Stabilize the cyclotron chamber by tracing its field boundary and securing ${targetPercent}% of the grid.`;
+      return `Secure three irregular territories while routing around ${levels.containment.obstacles.length} blocked rails (${targetPercent}% of the grid).`;
     }
-    return `Trace the marked strip and claim ${targetPercent}% of the isotope grid.`;
+    return `Claim four fractured territories and avoid ${levels.critical.obstacles.length} reactor hazards (${targetPercent}% of the grid).`;
+  }
+
+  function getLevelCaption(levelKey = state.selectedLevel) {
+    if (levelKey === "containment") return "SECURE THREE VIOLET ZONES";
+    if (levelKey === "critical") return "DODGE HAZARDS · SECURE FOUR ZONES";
+    return "TRACE THE BLUE TARGET";
+  }
+
+  function getLevelHeading(levelKey = state.selectedLevel) {
+    if (levelKey === "containment") return "Secure the containment sectors.";
+    if (levelKey === "critical") return "Navigate the critical grid.";
+    return "Claim the marked zone.";
   }
 
   function getLevelNumber(levelKey = state.selectedLevel) {
@@ -319,35 +387,37 @@
   }
 
   function getStartMarker(levelKey = state.selectedLevel) {
-    return { column: grid.columns - levels[levelKey].targetColumns, row: 0 };
+    return levels[levelKey].start || {
+      column: grid.columns - levels[levelKey].targetColumns,
+      row: 0,
+    };
   }
 
   function showOverlay(kind) {
     menuScreen.hidden = false;
     instructionsScreen.hidden = true;
     const isResult = kind === "won" || kind === "over";
+    const nextLevelKey = nextLevelKeys[state.selectedLevel];
+    const nextLevelUnlocked = Boolean(nextLevelKey && unlockedLevels.has(nextLevelKey));
     resultSummary.hidden = !isResult;
     completionBanner.hidden = kind !== "won";
     menuPanel.classList.toggle("is-complete", kind === "won");
-    nextLevelButton.hidden = !(
-      kind === "won" &&
-      state.selectedLevel === "calibration" &&
-      unlockedLevels.has("containment")
-    );
+    nextLevelButton.hidden = !(kind === "won" && nextLevelUnlocked);
     if (isResult) updateResultSummary();
 
     if (kind === "won") {
-      completionBannerLabel.textContent = state.selectedLevel === "calibration"
-        ? "LEVEL 02 UNLOCKED"
+      const completionLabel = nextLevelUnlocked
+        ? `LEVEL ${getLevelNumber(nextLevelKey)} UNLOCKED`
         : "TARGET TERRITORY SECURED";
-      menuEyebrow.textContent = state.selectedLevel === "calibration"
-        ? "LEVEL 02 UNLOCKED"
-        : "TARGET TERRITORY SECURED";
+      completionBannerLabel.textContent = completionLabel;
+      menuEyebrow.textContent = completionLabel;
       menuCopy.textContent = state.selectedLevel === "calibration"
         ? `Training complete: ${state.targetCells.size}/${state.targetCells.size} target cells secured. Final territory score: ${state.territoryPercent}%.`
-        : `Excellent survey. You claimed ${state.territoryPercent}% of the isotope grid. Level ${getLevelNumber()} is complete.`;
+        : nextLevelUnlocked
+          ? `All target zones secured. Level ${getLevelNumber(nextLevelKey)} is now unlocked. Final territory score: ${state.territoryPercent}%.`
+          : `Excellent survey. You claimed ${state.territoryPercent}% of the isotope grid. Level ${getLevelNumber()} is complete.`;
       playButtonLabel.textContent = `Restart Level ${getLevelNumber()}`;
-      nextLevelLabel.textContent = "Continue to Level 02";
+      if (nextLevelUnlocked) nextLevelLabel.textContent = `Continue to Level ${getLevelNumber(nextLevelKey)}`;
     } else if (kind === "over") {
       menuEyebrow.textContent = "TRACE LIMIT REACHED";
       menuCopy.textContent =
@@ -366,25 +436,31 @@
     state.mode = "playing";
     const levelNumber = getLevelNumber();
     document.body.dataset.levelTheme = state.selectedLevel;
-    levelThemeCaption.textContent = state.selectedLevel === "containment"
-      ? "STABILIZE THE VIOLET FIELD"
-      : "TRACE THE BLUE TARGET";
+    levelThemeCaption.textContent = getLevelCaption();
     gameLevelLabel.textContent = `LEVEL ${levelNumber} // ${levelNames[state.selectedLevel]}`;
-    gameHeadingTitle.textContent = state.selectedLevel === "containment"
-      ? "Stabilize the containment field."
-      : "Claim the marked zone.";
+    gameHeadingTitle.textContent = getLevelHeading();
+    canvas.setAttribute(
+      "aria-label",
+      state.selectedLevel === "calibration"
+        ? "Isotope laboratory territory grid. Trace the highlighted target strip from the glowing boundary."
+        : state.selectedLevel === "containment"
+          ? "Containment grid with three irregular target territories and five blocked rail nodes."
+          : "Critical grid with four target territories and sixteen blocked reactor nodes.",
+    );
     state.thermalElapsed = 0;
     state.tracesRemaining = levels[state.selectedLevel].traces;
     state.claimedCells.clear();
     state.targetCells.clear();
+    state.blockedNodes = new Set(levels[state.selectedLevel].obstacles.map(
+      ([column, row]) => `${column},${row}`,
+    ));
     state.territoryPercent = 0;
     state.isTracing = false;
     state.trace = [];
-    const targetStartColumn = grid.columns - levels[state.selectedLevel].targetColumns;
     state.tutorialStep = state.selectedLevel === "calibration" ? 0 : -1;
     state.cursor = state.selectedLevel === "calibration"
       ? { column: 0, row: grid.rows }
-      : { column: targetStartColumn, row: 0 };
+      : getStartMarker();
     state.visualCursor = { ...state.cursor };
     state.moveTimer = 0;
     state.lastDirection = null;
@@ -392,14 +468,12 @@
     state.pointerActive = false;
     state.pointerMovedDuringPress = false;
     heldKeys.clear();
-    for (let row = 0; row < grid.rows; row += 1) {
-      for (let column = targetStartColumn; column < grid.columns; column += 1) {
-        state.targetCells.add(`${column},${row}`);
-      }
+    for (const group of targetGroupsByLevel.get(state.selectedLevel)) {
+      for (const key of group) state.targetCells.add(key);
     }
     state.statusMessage = state.selectedLevel === "calibration"
       ? "Tutorial 1/3 · align the planimeter with the glowing start node"
-      : `Target ${Math.round((state.targetCells.size / (grid.columns * grid.rows)) * 100)}% · press Space or Begin trace`;
+      : `Secure ${targetGroupsByLevel.get(state.selectedLevel).length} zones · avoid ${state.blockedNodes.size} blocked rails · press Space or Begin trace`;
     updateHud();
     updateThermalHud();
     menuPanel.classList.remove("is-complete");
@@ -621,8 +695,8 @@
       state.mode = "won";
       if (state.selectedLevel === "calibration") {
         state.tutorialStep = 3;
-        unlockLevel("containment");
       }
+      if (nextLevelKeys[state.selectedLevel]) unlockLevel(nextLevelKeys[state.selectedLevel]);
       state.statusMessage = state.selectedLevel === "calibration"
         ? `Tutorial complete · ${state.territoryPercent}% territory claimed`
         : `Target secured · ${state.territoryPercent}% territory claimed`;
@@ -694,6 +768,11 @@
       next.row < 0 ||
       next.row > grid.rows
     ) return false;
+    if (state.blockedNodes.has(`${next.column},${next.row}`)) {
+      state.statusMessage = "Blocked rail node · route around the reactor hazard";
+      updateHud();
+      return false;
+    }
     if (sameNode(state.cursor, next)) return false;
 
     if (!state.isTracing) {
@@ -1291,6 +1370,8 @@
       const particle = isotopeParticles[particleIndex];
       const particleColor = state.selectedLevel === "containment"
         ? ["#d9b3ff", "#c181ff", "#f0b5ff", "#9c7dff"][particleIndex % 4]
+        : state.selectedLevel === "critical"
+          ? ["#ff9078", "#ffba76", "#ff776c", "#ffd0a1"][particleIndex % 4]
         : particle.color;
       const fadeIn = Math.min(1, particle.age / 0.7);
       const fadeOut = Math.min(1, (particle.lifetime - particle.age) / 0.9);
@@ -1336,7 +1417,11 @@
 
     for (const spark of decaySparks) {
       const fade = 1 - spark.age / spark.lifetime;
-      const sparkColor = state.selectedLevel === "containment" ? "#d890ff" : spark.color;
+      const sparkColor = state.selectedLevel === "containment"
+        ? "#d890ff"
+        : state.selectedLevel === "critical"
+          ? "#ff8b67"
+          : spark.color;
       context.save();
       context.globalAlpha = fade;
       context.strokeStyle = sparkColor;
@@ -1359,6 +1444,7 @@
 
   function drawPlanGrid(time) {
     const containmentTheme = state.selectedLevel === "containment";
+    const criticalTheme = state.selectedLevel === "critical";
     const palette = containmentTheme
       ? {
           gridFill: "rgba(10, 6, 22, 0.94)",
@@ -1381,8 +1467,37 @@
           cursorGlow: "#b968ff",
           wheel: "rgba(222, 169, 255, 0.9)",
           border: "rgba(208, 153, 255, 0.62)",
+          obstacle: "#ff85bb",
+          obstacleGlow: "#fa3f9f",
+          obstacleFill: "rgba(46, 9, 38, 0.96)",
         }
-      : {
+      : criticalTheme
+        ? {
+            gridFill: "rgba(20, 9, 17, 0.94)",
+            claimed: "rgba(255, 91, 77, 0.8)",
+            target: "rgba(180, 62, 58, 0.4)",
+            empty: "rgba(30, 14, 24, 0.82)",
+            stripe: "rgba(255, 139, 112, 0.14)",
+            gridLine: "rgba(246, 145, 119, 0.33)",
+            targetLine: "#ffaf8a",
+            targetGlow: "#ff594c",
+            label: "#ffd1b6",
+            targetLabel: "#ffb18e",
+            temperature: "#ffb18e",
+            startLine: "rgba(255, 157, 125, 0.62)",
+            startLabel: "#ffe0c9",
+            traceGlow: "rgba(255, 91, 77, 0.52)",
+            trace: "#ff805e",
+            traceStart: "#ffe2cc",
+            cursor: "#ffe0c9",
+            cursorGlow: "#ff634e",
+            wheel: "rgba(255, 187, 153, 0.9)",
+            border: "rgba(255, 158, 125, 0.62)",
+            obstacle: "#ff6056",
+            obstacleGlow: "#ff2c44",
+            obstacleFill: "rgba(48, 9, 19, 0.96)",
+          }
+        : {
           gridFill: "rgba(3, 14, 29, 0.91)",
           claimed: "rgba(38, 173, 232, 0.78)",
           target: "rgba(18, 106, 167, 0.34)",
@@ -1403,7 +1518,13 @@
           cursorGlow: "#38ccff",
           wheel: "rgba(133, 239, 255, 0.88)",
           border: "rgba(139, 232, 255, 0.48)",
+          obstacle: "#ff85bb",
+          obstacleGlow: "#fa3f9f",
+          obstacleFill: "rgba(46, 9, 38, 0.96)",
         };
+    const targetGroups = targetGroupsByLevel.get(state.selectedLevel);
+    const targetCellKeys = new Set(targetGroups.flat());
+    const obstacles = levels[state.selectedLevel].obstacles;
     const centerX = grid.left + (grid.columns * grid.cellSize) / 2;
     const centerY = grid.top + (grid.rows * grid.cellSize) / 2;
     context.save();
@@ -1414,9 +1535,6 @@
     const cell = grid.cellSize;
     const right = grid.left + grid.columns * cell;
     const bottom = grid.top + grid.rows * cell;
-    const targetStart = grid.columns - levels[state.selectedLevel].targetColumns;
-    const targetX = grid.left + targetStart * cell;
-    const targetWidth = levels[state.selectedLevel].targetColumns * cell;
 
     context.fillStyle = palette.gridFill;
     context.fillRect(grid.left, grid.top, right - grid.left, bottom - grid.top);
@@ -1425,7 +1543,7 @@
       for (let column = 0; column < grid.columns; column += 1) {
         const key = `${column},${row}`;
         const claimed = state.claimedCells.has(key);
-        const target = column >= targetStart;
+        const target = targetCellKeys.has(key);
         context.fillStyle = claimed ? palette.claimed : target ? palette.target : palette.empty;
         context.fillRect(grid.left + column * cell + 1, grid.top + row * cell + 1, cell - 2, cell - 2);
       }
@@ -1433,12 +1551,15 @@
 
     context.save();
     context.beginPath();
-    context.rect(targetX, grid.top, targetWidth, bottom - grid.top);
+    for (const key of targetCellKeys) {
+      const [column, row] = key.split(",").map(Number);
+      context.rect(grid.left + column * cell, grid.top + row * cell, cell, cell);
+    }
     context.clip();
     context.strokeStyle = palette.stripe;
     context.lineWidth = 1;
     const stripeOffset = (time * 18) % 24;
-    for (let stripe = targetX - (bottom - grid.top); stripe < targetX + targetWidth; stripe += 24) {
+    for (let stripe = grid.left - (bottom - grid.top); stripe < right; stripe += 24) {
       context.beginPath();
       context.moveTo(stripe + stripeOffset, grid.top);
       context.lineTo(stripe - (bottom - grid.top) + stripeOffset, bottom);
@@ -1464,12 +1585,94 @@
     }
 
     context.save();
+    context.beginPath();
+    for (const key of targetCellKeys) {
+      const [column, row] = key.split(",").map(Number);
+      const x = grid.left + column * cell;
+      const y = grid.top + row * cell;
+      if (!targetCellKeys.has(`${column},${row - 1}`)) {
+        context.moveTo(x, y);
+        context.lineTo(x + cell, y);
+      }
+      if (!targetCellKeys.has(`${column + 1},${row}`)) {
+        context.moveTo(x + cell, y);
+        context.lineTo(x + cell, y + cell);
+      }
+      if (!targetCellKeys.has(`${column},${row + 1}`)) {
+        context.moveTo(x + cell, y + cell);
+        context.lineTo(x, y + cell);
+      }
+      if (!targetCellKeys.has(`${column - 1},${row}`)) {
+        context.moveTo(x, y + cell);
+        context.lineTo(x, y);
+      }
+    }
     context.strokeStyle = palette.targetLine;
-    context.lineWidth = 2;
+    context.lineWidth = 1.8;
     context.shadowColor = palette.targetGlow;
-    context.shadowBlur = 11;
-    context.strokeRect(targetX + 1, grid.top + 1, targetWidth - 2, bottom - grid.top - 2);
+    context.shadowBlur = 9;
+    context.stroke();
     context.restore();
+
+    for (const [column, row] of obstacles) {
+      const x = grid.left + column * cell;
+      const y = grid.top + row * cell;
+      const pulse = 0.76 + Math.sin(time * 3.2 + column + row) * 0.24;
+      context.save();
+      context.globalAlpha = pulse;
+      context.fillStyle = palette.obstacleFill;
+      context.strokeStyle = palette.obstacle;
+      context.lineWidth = 1.5;
+      context.shadowColor = palette.obstacleGlow;
+      context.shadowBlur = 11;
+      context.beginPath();
+      for (let edge = 0; edge < 8; edge += 1) {
+        const angle = (Math.PI * 2 * edge) / 8 - Math.PI / 8;
+        const pointX = x + Math.cos(angle) * 6;
+        const pointY = y + Math.sin(angle) * 6;
+        if (edge === 0) context.moveTo(pointX, pointY);
+        else context.lineTo(pointX, pointY);
+      }
+      context.closePath();
+      context.fill();
+      context.stroke();
+      context.beginPath();
+      context.moveTo(x - 2.2, y - 2.2);
+      context.lineTo(x + 2.2, y + 2.2);
+      context.moveTo(x + 2.2, y - 2.2);
+      context.lineTo(x - 2.2, y + 2.2);
+      context.stroke();
+      context.restore();
+    }
+
+    if (targetGroups.length > 1) {
+      targetGroups.forEach((group, index) => {
+        const center = group.reduce((position, key) => {
+          const [column, row] = key.split(",").map(Number);
+          position.x += grid.left + (column + 0.5) * cell;
+          position.y += grid.top + (row + 0.5) * cell;
+          return position;
+        }, { x: 0, y: 0 });
+        center.x /= group.length;
+        center.y /= group.length;
+        const secured = group.every((key) => state.claimedCells.has(key));
+        context.save();
+        context.fillStyle = "rgba(5, 7, 18, 0.88)";
+        context.strokeStyle = secured ? palette.claimed : palette.targetLine;
+        context.lineWidth = 1;
+        context.shadowColor = palette.targetGlow;
+        context.shadowBlur = 7;
+        context.beginPath();
+        context.arc(center.x, center.y, 7, 0, Math.PI * 2);
+        context.fill();
+        context.stroke();
+        context.fillStyle = palette.label;
+        context.font = "7px 'DM Mono', monospace";
+        context.textAlign = "center";
+        context.fillText(String(index + 1), center.x, center.y + 2.5);
+        context.restore();
+      });
+    }
 
     context.fillStyle = palette.label;
     context.font = "8px 'DM Mono', monospace";
@@ -1477,13 +1680,25 @@
     context.fillText(`PLANIMETER GRID  //  ${grid.columns} × ${grid.rows}`, grid.left, grid.top - 13);
     context.textAlign = "right";
     context.fillStyle = palette.targetLabel;
-    context.fillText(`TARGET TERRITORY  ${Math.round((levels[state.selectedLevel].targetColumns / grid.columns) * 100)}%`, right, grid.top - 13);
+    context.fillText(
+      `${targetGroups.length} TARGET ZONES  ·  ${getTargetPercent()}%`,
+      right,
+      grid.top - 13,
+    );
     context.textAlign = "left";
     context.fillStyle = palette.temperature;
     context.fillText(`${state.thermalPhaseLabel}  ·  ${Math.round(state.temperatureC)}°C`, grid.left, bottom + 15);
+    context.textAlign = "right";
+    context.fillStyle = obstacles.length ? palette.obstacle : palette.targetLabel;
+    context.fillText(
+      obstacles.length ? `BLOCKED NODES  ${obstacles.length}` : "RAILS CLEAR",
+      right,
+      bottom + 15,
+    );
 
     if (!state.isTracing) {
-      const start = nodeToWorld({ column: targetStart, row: 0 });
+      const startMarker = getStartMarker();
+      const start = nodeToWorld(startMarker);
       context.save();
       context.setLineDash([5, 6]);
       context.strokeStyle = palette.startLine;
@@ -1496,7 +1711,7 @@
       context.fillStyle = palette.startLabel;
       context.textAlign = "center";
       context.font = "7px 'DM Mono', monospace";
-      context.fillText("START", start.x, grid.top + 12);
+      context.fillText("START", start.x, start.y + 12);
     }
 
     const cursor = nodeToWorld(state.visualCursor);
@@ -1614,9 +1829,7 @@
     if (!unlockedLevels.has(button.dataset.level)) return;
     state.selectedLevel = button.dataset.level;
     document.body.dataset.levelTheme = state.selectedLevel;
-    levelThemeCaption.textContent = state.selectedLevel === "containment"
-      ? "STABILIZE THE VIOLET FIELD"
-      : "TRACE THE BLUE TARGET";
+    levelThemeCaption.textContent = getLevelCaption();
     const levelNumber = getLevelNumber();
     menuEyebrow.textContent = `PLANIMETER RIG // LEVEL ${levelNumber}`;
     menuCopy.textContent = getLevelDescription();
@@ -1676,7 +1889,10 @@
       if (closesTrace(state.trace[0], state.cursor)) captureTrace();
     } else if (isBoundary(target)) {
       beginTrace();
-    } else {
+    } else if (
+      sameNode(state.cursor, target) &&
+      !state.blockedNodes.has(`${target.column},${target.row}`)
+    ) {
       state.statusMessage = "Click a boundary node to start tracing";
       updateHud();
     }
@@ -1713,9 +1929,10 @@
   playButton.addEventListener("click", startGame);
   instructionsPlayButton.addEventListener("click", startGame);
   nextLevelButton.addEventListener("click", () => {
-    const levelTwoButton = [...levelButtons].find((button) => button.dataset.level === "containment");
-    if (!levelTwoButton || !unlockedLevels.has("containment")) return;
-    selectLevel(levelTwoButton);
+    const nextLevelKey = nextLevelKeys[state.selectedLevel];
+    const nextLevelButton = [...levelButtons].find((button) => button.dataset.level === nextLevelKey);
+    if (!nextLevelButton || !unlockedLevels.has(nextLevelKey)) return;
+    selectLevel(nextLevelButton);
     startGame();
   });
   traceButton.addEventListener("click", () => {
