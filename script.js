@@ -6,13 +6,24 @@
   const scoreElement = document.querySelector("#score");
   const livesElement = document.querySelector("#lives");
   const overlay = document.querySelector("#game-overlay");
-  const overlayEyebrow = document.querySelector("#overlay-eyebrow");
-  const overlayTitle = document.querySelector("#overlay-title");
-  const overlayCopy = document.querySelector("#overlay-copy");
+  const menuScreen = document.querySelector("#menu-screen");
+  const instructionsScreen = document.querySelector("#instructions-screen");
+  const menuEyebrow = document.querySelector("#menu-eyebrow");
+  const menuCopy = document.querySelector("#menu-copy");
   const playButton = document.querySelector("#play-button");
+  const playButtonLabel = document.querySelector("#play-button-label");
+  const instructionsButton = document.querySelector("#instructions-button");
+  const instructionsPlayButton = document.querySelector("#instructions-play-button");
+  const backButton = document.querySelector("#back-button");
+  const levelButtons = document.querySelectorAll("[data-level]");
   const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   const world = { width: 800, height: 450 };
+  const levels = {
+    calibration: { speedMultiplier: 0.76, spawnInterval: 1.12, minimumInterval: 0.6 },
+    containment: { speedMultiplier: 1, spawnInterval: 0.9, minimumInterval: 0.38 },
+    critical: { speedMultiplier: 1.32, spawnInterval: 0.7, minimumInterval: 0.3 },
+  };
   const player = { x: 400, y: 405, width: 86, height: 14, speed: 470 };
   const keys = new Set();
   const stars = [];
@@ -30,6 +41,7 @@
     lastFrame: 0,
     pointerActive: false,
     elapsed: 0,
+    selectedLevel: "containment",
   };
 
   function resizeCanvas() {
@@ -54,16 +66,16 @@
   }
 
   function showOverlay(kind) {
+    menuScreen.hidden = false;
+    instructionsScreen.hidden = true;
     if (kind === "over") {
-      overlayEyebrow.textContent = "CONTAINMENT LOST";
-      overlayTitle.textContent = "Core offline.";
-      overlayCopy.textContent = `You secured ${state.score} ${state.score === 1 ? "particle" : "particles"}. Recalibrate and try again?`;
-      playButton.innerHTML = 'Re-engage core <span aria-hidden="true">→</span>';
+      menuEyebrow.textContent = "CONTAINMENT LOST // RESTART?";
+      menuCopy.textContent = `Core offline. You collected ${state.score} ${state.score === 1 ? "particle" : "particles"}. Choose a sector and try again.`;
+      playButtonLabel.textContent = "Run it again";
     } else {
-      overlayEyebrow.textContent = "REACTOR STANDING BY";
-      overlayTitle.textContent = "Calibrate the core.";
-      overlayCopy.textContent = "Catch drifting isotope particles. Let three pass and containment fails.";
-      playButton.innerHTML = 'Engage reactor <span aria-hidden="true">→</span>';
+      menuEyebrow.textContent = "NEON CYCLOTRON // FIELD TEST 04";
+      menuCopy.textContent = "The containment field is unstable. Catch the particles before they breach the lab.";
+      playButtonLabel.textContent = "Start mission";
     }
     overlay.classList.remove("is-hidden");
   }
@@ -82,11 +94,12 @@
   function spawnStar() {
     const radius = 8 + Math.random() * 5;
     const colors = ["#6df5ff", "#c5a5ff", "#8dffe1"];
+    const level = levels[state.selectedLevel];
     stars.push({
       x: radius + Math.random() * (world.width - radius * 2),
       y: -radius,
       radius,
-      speed: 115 + Math.random() * 85 + Math.min(state.score * 2, 130),
+      speed: (115 + Math.random() * 85 + Math.min(state.score * 2, 130)) * level.speedMultiplier,
       rotation: Math.random() * Math.PI,
       spin: (Math.random() - 0.5) * 2.5,
       color: colors[Math.floor(Math.random() * colors.length)],
@@ -103,7 +116,8 @@
     state.spawnTimer -= delta;
     if (state.spawnTimer <= 0) {
       spawnStar();
-      state.spawnTimer = Math.max(0.38, 0.9 - state.score * 0.012);
+      const level = levels[state.selectedLevel];
+      state.spawnTimer = Math.max(level.minimumInterval, level.spawnInterval - state.score * 0.012);
     }
 
     for (let index = stars.length - 1; index >= 0; index -= 1) {
@@ -431,8 +445,33 @@
     );
   }
 
+  function showInstructions() {
+    menuScreen.hidden = true;
+    instructionsScreen.hidden = false;
+    backButton.focus();
+  }
+
+  function returnToMenu() {
+    instructionsScreen.hidden = true;
+    menuScreen.hidden = false;
+    instructionsButton.focus();
+  }
+
+  function selectLevel(button) {
+    state.selectedLevel = button.dataset.level;
+    for (const levelButton of levelButtons) {
+      const selected = levelButton === button;
+      levelButton.classList.toggle("is-selected", selected);
+      levelButton.setAttribute("aria-pressed", String(selected));
+    }
+  }
+
   window.addEventListener("resize", resizeCanvas);
   window.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && !instructionsScreen.hidden) {
+      returnToMenu();
+      return;
+    }
     const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
     if (["ArrowLeft", "ArrowRight", " "].includes(key)) event.preventDefault();
     keys.add(key);
@@ -455,6 +494,12 @@
     state.pointerActive = false;
   });
   playButton.addEventListener("click", startGame);
+  instructionsPlayButton.addEventListener("click", startGame);
+  instructionsButton.addEventListener("click", showInstructions);
+  backButton.addEventListener("click", returnToMenu);
+  for (const button of levelButtons) {
+    button.addEventListener("click", () => selectLevel(button));
+  }
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) {
       state.lastFrame = 0;

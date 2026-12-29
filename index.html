@@ -40,13 +40,94 @@
         <div class="canvas-wrap">
           <canvas id="game-canvas" aria-label="Animated isotope laboratory game. Move the catcher to collect glowing particles." role="img"></canvas>
           <div class="overlay" id="game-overlay">
-            <div class="overlay-card">
-              <span class="overlay-icon" aria-hidden="true">◎</span>
-              <p class="eyebrow" id="overlay-eyebrow">REACTOR STANDING BY</p>
-              <h2 id="overlay-title">Calibrate the core.</h2>
-              <p class="overlay-copy" id="overlay-copy">Catch drifting isotope particles. Let three pass and containment fails.</p>
-              <button class="play-button" id="play-button" type="button">Engage reactor <span aria-hidden="true">→</span></button>
-            </div>
+            <section class="menu-screen" id="menu-screen" aria-labelledby="menu-title">
+              <div class="menu-panel">
+                <div class="menu-topline">
+                  <span class="lab-code"><span class="code-dot"></span> NCL-04 <span class="code-divider">/</span> PARTICLE DIVISION</span>
+                  <span class="system-status"><span class="status-pulse"></span> SYSTEM READY</span>
+                </div>
+
+                <div class="menu-layout">
+                  <div class="menu-intro">
+                    <p class="eyebrow" id="menu-eyebrow">NEON CYCLOTRON // FIELD TEST 04</p>
+                    <h2 class="menu-title" id="menu-title"><span>ISOTOPE</span><span class="title-accent">RUNNER</span></h2>
+                    <p class="intro-copy" id="menu-copy">The containment field is unstable. Catch the particles before they breach the lab.</p>
+                    <div class="feature-tags" aria-label="Game features">
+                      <span>◎ LIVE CORE</span>
+                      <span>↗ 3 SECTORS</span>
+                    </div>
+                  </div>
+
+                  <div class="menu-controls">
+                    <div class="section-heading">
+                      <p class="eyebrow">SELECT A SECTOR</p>
+                      <span class="section-count">01 — 03</span>
+                    </div>
+                    <div class="level-list" role="group" aria-label="Select a difficulty level">
+                      <button class="level-button" type="button" data-level="calibration" aria-pressed="false">
+                        <span class="level-index">01</span>
+                        <span class="level-details"><strong>CALIBRATION</strong><small>Gentle particle flow</small></span>
+                        <span class="level-meter meter-one" aria-label="Easy"></span>
+                        <span class="level-check" aria-hidden="true">✓</span>
+                      </button>
+                      <button class="level-button is-selected" type="button" data-level="containment" aria-pressed="true">
+                        <span class="level-index">02</span>
+                        <span class="level-details"><strong>CONTAINMENT</strong><small>Standard reactor load</small></span>
+                        <span class="level-meter meter-two" aria-label="Medium"></span>
+                        <span class="level-check" aria-hidden="true">✓</span>
+                      </button>
+                      <button class="level-button" type="button" data-level="critical" aria-pressed="false">
+                        <span class="level-index">03</span>
+                        <span class="level-details"><strong>CRITICAL MASS</strong><small>High-speed particle storm</small></span>
+                        <span class="level-meter meter-three" aria-label="Hard"></span>
+                        <span class="level-check" aria-hidden="true">✓</span>
+                      </button>
+                    </div>
+                    <div class="menu-actions">
+                      <button class="play-button menu-start" id="play-button" type="button">
+                        <span id="play-button-label">Start mission</span><span class="button-arrow" aria-hidden="true">↗</span>
+                      </button>
+                      <button class="instructions-button" id="instructions-button" type="button">
+                        <span class="help-icon" aria-hidden="true">?</span> How to play
+                      </button>
+                    </div>
+                  </div>
+                </div>
+                <div class="menu-bottomline"><span>ARROWS / A D TO MOVE</span><span>KEEP THE CORE STABLE <span class="footer-star" aria-hidden="true">✦</span></span></div>
+              </div>
+            </section>
+
+            <section class="menu-screen instructions-screen" id="instructions-screen" aria-labelledby="instructions-title" hidden>
+              <div class="menu-panel instructions-panel">
+                <div class="menu-topline">
+                  <span class="lab-code"><span class="code-dot"></span> NCL-04 <span class="code-divider">/</span> FIELD MANUAL</span>
+                  <span class="system-status"><span class="status-pulse"></span> QUICK BRIEFING</span>
+                </div>
+                <div class="instructions-heading">
+                  <p class="eyebrow">OPERATOR TRAINING // 3 STEPS</p>
+                  <h2 class="menu-title instructions-title" id="instructions-title">HOW TO <span class="title-accent">PLAY</span></h2>
+                  <p class="intro-copy">Keep the containment field centered and collect every particle you can.</p>
+                </div>
+                <div class="instruction-list">
+                  <article class="instruction-step">
+                    <span class="step-number">01</span>
+                    <div><h3>MOVE THE FIELD</h3><p>Use <kbd>←</kbd> <kbd>→</kbd> or <kbd>A</kbd> <kbd>D</kbd>. On touch screens, drag across the play area.</p></div>
+                  </article>
+                  <article class="instruction-step">
+                    <span class="step-number">02</span>
+                    <div><h3>COLLECT PARTICLES</h3><p>Guide the glowing isotope particles into your energy catcher to raise your score.</p></div>
+                  </article>
+                  <article class="instruction-step">
+                    <span class="step-number">03</span>
+                    <div><h3>PROTECT CONTAINMENT</h3><p>Three particles can leak past before the reactor shuts down. Choose a sector to set the pace.</p></div>
+                  </article>
+                </div>
+                <div class="instruction-actions">
+                  <button class="text-button" id="back-button" type="button"><span aria-hidden="true">←</span> Back to menu</button>
+                  <button class="play-button menu-start" id="instructions-play-button" type="button"><span>Start mission</span><span class="button-arrow" aria-hidden="true">↗</span></button>
+                </div>
+              </div>
+            </section>
           </div>
         </div>
 
