@@ -12,6 +12,12 @@
   const temperatureValueElement = document.querySelector("#temperature-value");
   const temperatureExplanationElement = document.querySelector("#temperature-explanation");
   const thermalMeterFill = document.querySelector("#thermal-meter-fill");
+  const nucleiDisplay = document.querySelector("#nuclei-display");
+  const nucleiCountElement = document.querySelector("#nuclei-count");
+  const halfLifeCountdownElement = document.querySelector("#half-life-countdown");
+  const halfLifeMeter = document.querySelector("#half-life-meter");
+  const halfLifeMeterFill = document.querySelector("#half-life-meter-fill");
+  const halfLifeFeedbackElement = document.querySelector("#half-life-feedback");
   const gameLevelLabel = document.querySelector("#game-level-label");
   const gameHeadingTitle = document.querySelector("#game-heading-title");
   const levelThemeCaption = document.querySelector("#level-theme-caption");
@@ -46,6 +52,8 @@
   const world = { width: 800, height: 450 };
   const grid = { columns: 18, rows: 10, cellSize: 32, left: 112, top: 45 };
   const planimeterWheelRadius = 13;
+  const halfLifeSeconds = 8;
+  const initialNucleiCount = 16;
   const thermalCycle = {
     duration: 18,
     coolEnd: 5,
@@ -211,7 +219,11 @@
     hazardElapsed: 0,
     territoryPercent: 0,
     statusMessage: "Level 01 target: claim the highlighted territory",
+    halfLifeElapsed: 0,
+    halfLifeCycle: 0,
+    sampleNuclei: [],
   };
+  resetHalfLifeSimulation();
 
   function resizeCanvas() {
     const bounds = canvas.getBoundingClientRect();
@@ -386,6 +398,121 @@
       `scaleX(${(reading.temperature - 18) / (thermalCycle.peakTemperature - 18)})`;
   }
 
+  function liveNucleiCount() {
+    return state.sampleNuclei.filter((nucleus) => nucleus.phase === "live").length;
+  }
+
+  function updateHalfLifeDisplay() {
+    const remaining = liveNucleiCount();
+    nucleiCountElement.textContent = `${remaining} / ${initialNucleiCount}`;
+    if (remaining === 0) {
+      halfLifeCountdownElement.textContent = "DEPLETED";
+      halfLifeMeter.setAttribute("aria-valuenow", "100");
+      halfLifeMeter.setAttribute("aria-valuetext", "No undecayed parent nuclei remain");
+      halfLifeMeterFill.style.transform = "scaleX(1)";
+      return;
+    }
+
+    if (state.mode !== "playing") {
+      halfLifeCountdownElement.textContent = state.mode === "ready" ? "READY" : "PAUSED";
+      const progress = state.mode === "ready"
+        ? 0
+        : (state.halfLifeElapsed % halfLifeSeconds) / halfLifeSeconds;
+      const secondsRemaining = halfLifeSeconds - (state.halfLifeElapsed % halfLifeSeconds);
+      halfLifeMeter.setAttribute("aria-valuenow", String(Math.round(progress * 100)));
+      halfLifeMeter.setAttribute(
+        "aria-valuetext",
+        state.mode === "ready"
+          ? "Ready to begin"
+          : `Paused with ${secondsRemaining.toFixed(1)} seconds until the next half-life`,
+      );
+      halfLifeMeterFill.style.transform = `scaleX(${progress})`;
+      return;
+    }
+
+    const elapsedInCycle = state.halfLifeElapsed % halfLifeSeconds;
+    const secondsToNextHalfLife = halfLifeSeconds - elapsedInCycle;
+    const progress = elapsedInCycle / halfLifeSeconds;
+    halfLifeCountdownElement.textContent = `${secondsToNextHalfLife.toFixed(1)} s`;
+    halfLifeMeter.setAttribute("aria-valuenow", String(Math.round(progress * 100)));
+    halfLifeMeter.setAttribute(
+      "aria-valuetext",
+      `${secondsToNextHalfLife.toFixed(1)} seconds until the next half-life`,
+    );
+    halfLifeMeterFill.style.transform = `scaleX(${progress})`;
+  }
+
+  function resetHalfLifeSimulation() {
+    state.halfLifeElapsed = 0;
+    state.halfLifeCycle = 0;
+    state.sampleNuclei = [];
+    nucleiDisplay.replaceChildren();
+
+    for (let index = 0; index < initialNucleiCount; index += 1) {
+      const element = document.createElement("span");
+      element.className = "nucleus-dot";
+      element.style.setProperty("--decay-delay", `${index * 8}ms`);
+      element.setAttribute("aria-hidden", "true");
+      nucleiDisplay.append(element);
+      state.sampleNuclei.push({
+        element,
+        phase: "live",
+        decayElapsed: 0,
+      });
+    }
+
+    halfLifeFeedbackElement.textContent =
+      "Expected parent count follows N = N₀ / 2ⁿ; actual sample counts vary.";
+    updateHalfLifeDisplay();
+  }
+
+  function updateHalfLife(delta) {
+    if (state.mode !== "playing") {
+      updateHalfLifeDisplay();
+      return;
+    }
+
+    state.halfLifeElapsed += delta;
+    const completedCycles = Math.floor(state.halfLifeElapsed / halfLifeSeconds);
+    while (state.halfLifeCycle < completedCycles && liveNucleiCount() > 0) {
+      const cycle = state.halfLifeCycle + 1;
+      const liveNuclei = state.sampleNuclei.filter((nucleus) => nucleus.phase === "live");
+      let decayedCount = 0;
+
+      for (const nucleus of liveNuclei) {
+        if (Math.random() >= 0.5) continue;
+        nucleus.phase = reduceMotion ? "decayed" : "decaying";
+        nucleus.decayElapsed = 0;
+        nucleus.element.classList.add(reduceMotion ? "is-decayed" : "is-decaying");
+        decayedCount += 1;
+      }
+
+      state.halfLifeCycle = cycle;
+      const remaining = liveNucleiCount();
+      const expected = (initialNucleiCount / (2 ** cycle)).toFixed(cycle > 3 ? 2 : 1);
+      halfLifeFeedbackElement.textContent = decayedCount
+        ? `Half-life ${cycle}: ${decayedCount} parent nuclei became daughters; ${remaining} remain. Expected: ${expected}.`
+        : `Half-life ${cycle}: no nuclei decayed this interval; that can happen by chance. Expected: ${expected}.`;
+      if (remaining === 0) {
+        halfLifeFeedbackElement.textContent += " This finite sample is depleted.";
+      } else {
+        halfLifeFeedbackElement.textContent += " Actual counts vary because decay is random.";
+      }
+    }
+
+    for (const nucleus of state.sampleNuclei) {
+      if (nucleus.phase !== "decaying") continue;
+      nucleus.decayElapsed += delta;
+      if (nucleus.decayElapsed >= 0.8) {
+        nucleus.phase = "decayed";
+        nucleus.element.classList.remove("is-decaying");
+        nucleus.element.classList.add("is-decayed");
+      }
+    }
+
+    updateHalfLifeDisplay();
+  }
+
   function getTargetPercent(levelKey = state.selectedLevel) {
     const targetArea = targetGroupsByLevel.get(levelKey)
       .reduce((total, group) => total + group.length, 0);
@@ -496,6 +623,7 @@
       : getStartMarker();
     state.visualCursor = { ...state.cursor };
     resetDecayIsotopes();
+    resetHalfLifeSimulation();
     state.moveTimer = 0;
     state.moveHoldTime = 0;
     state.activeMoveDirection = null;
@@ -559,6 +687,7 @@
       updateDecayHazards(delta);
     }
 
+    updateHalfLife(delta);
     updateThermalHud();
     const easing = reduceMotion ? 1 : 1 - Math.exp(-delta * 22);
     state.visualCursor.column += (state.cursor.column - state.visualCursor.column) * easing;

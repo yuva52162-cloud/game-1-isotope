@@ -51,6 +51,26 @@
               <span class="thermal-meter" aria-hidden="true"><span id="thermal-meter-fill"></span></span>
               <span class="thermal-explanation" id="temperature-explanation">Cool phase: the grid is stable at full size.</span>
             </div>
+            <aside class="half-life-readout" aria-label="Radioactive sample half-life simulation">
+              <div class="half-life-header">
+                <span>HALF-LIFE SAMPLE</span>
+                <strong id="nuclei-count">16 / 16</strong>
+              </div>
+              <div class="half-life-content">
+                <div class="nuclei-display" id="nuclei-display" aria-hidden="true"></div>
+                <div class="half-life-details">
+                  <div class="half-life-timer-row">
+                    <span>NEXT HALF-LIFE</span>
+                    <strong id="half-life-countdown">READY</strong>
+                  </div>
+                  <div class="half-life-meter" id="half-life-meter" role="progressbar" aria-label="Time to next half-life" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+                    <span id="half-life-meter-fill"></span>
+                  </div>
+                  <p class="half-life-principle">T½ = 8 s · P(decay per nucleus) = 50% each interval.</p>
+                  <p class="half-life-feedback" id="half-life-feedback" aria-live="polite">Expected parents follow N = N₀ / 2ⁿ; actual sample counts vary.</p>
+                </div>
+              </div>
+            </aside>
           </div>
         </div>
 
@@ -177,6 +197,10 @@
                   <article class="instruction-step hazard-step">
                     <span class="step-number">06</span>
                     <div><h3>OBSTACLES & PROGRESSION</h3><p>Red or violet hazard nodes block movement and traces. Moving isotope particles warn before decaying into temporary blocked nodes; route around them or wait for them to clear. Level 02 has three jagged zones and five fixed hazards; Level 03 has four zones and sixteen fixed hazards, with four traces to secure them.</p></div>
+                  </article>
+                  <article class="instruction-step half-life-guide-step">
+                    <span class="step-number">07</span>
+                    <div><h3>RADIOACTIVE HALF-LIFE</h3><p>The sample timer measures an 8-second half-life. At each interval, every undecayed parent nucleus has a 50% chance to decay into a daughter nucleus, so the expected parent count follows N = N₀ / 2ⁿ while actual particle counts vary. The fading dots show individual decays; the sample model is paused outside active play.</p></div>
                   </article>
                 </div>
                 <div class="instruction-actions">
