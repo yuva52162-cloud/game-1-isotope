@@ -16,22 +16,38 @@
           <span class="brand-mark" aria-hidden="true">◎</span>
           <span>ISOTOPE LAB</span>
         </a>
-        <div class="status" aria-label="Game status">
-          <div class="stat">
-            <span class="stat-label">TERRITORY</span>
+        <div class="status" role="group" aria-label="Run dashboard">
+          <div class="stat stat-score">
+            <span class="stat-label">SCORE</span>
             <strong id="score" aria-live="polite">00%</strong>
+            <span class="stat-detail">TERRITORY CLAIMED</span>
           </div>
-          <div class="stat">
-            <span class="stat-label">TARGET AREA</span>
-            <strong id="target-area" aria-live="polite">00/70</strong>
+          <div class="stat stat-health" aria-label="Health, remaining trace attempts">
+            <span class="stat-label">HEALTH</span>
+            <div class="stat-reading">
+              <strong id="lives" aria-live="polite">05</strong>
+              <span id="health-cap">/ 05</span>
+            </div>
+            <div class="health-pips" id="health-pips" aria-hidden="true"></div>
+            <span class="stat-detail">TRACE RESERVES</span>
           </div>
-          <div class="stat">
-            <span class="stat-label">CELLS LEFT</span>
-            <strong id="remaining-area" aria-live="polite">70</strong>
+          <div class="stat stat-timer">
+            <span class="stat-label">TIMER</span>
+            <strong id="run-timer">00:00</strong>
+            <span class="stat-detail">ELAPSED</span>
           </div>
-          <div class="stat">
-            <span class="stat-label">TRACES</span>
-            <strong id="lives" aria-live="polite">05</strong>
+          <div class="stat stat-progress">
+            <div class="stat-reading">
+              <span class="stat-label"><span class="stat-label-wide">LEVEL PROGRESS</span><span class="stat-label-compact">LEVEL</span></span>
+              <strong id="target-area" aria-live="polite">00/70</strong>
+            </div>
+            <div class="level-progress" id="level-progress" role="progressbar" aria-label="Level target progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+              <span id="level-progress-fill"></span>
+            </div>
+            <div class="stat-subline">
+              <span id="remaining-area">70 LEFT</span>
+              <span id="zone-progress">0/1 ZONES</span>
+            </div>
           </div>
         </div>
       </header>
@@ -196,7 +212,7 @@
                   </article>
                   <article class="instruction-step hazard-step">
                     <span class="step-number">06</span>
-                    <div><h3>OBSTACLES & PROGRESSION</h3><p>Red or violet hazard nodes block movement and traces. Moving isotope particles warn before decaying into temporary blocked nodes; route around them or wait for them to clear. Level 02 has three jagged zones and five fixed hazards; Level 03 has four zones and sixteen fixed hazards, with four traces to secure them.</p></div>
+                    <div><h3>OBSTACLES & PROGRESSION</h3><p>Red or violet hazard nodes block movement and traces. Collisions spark and stop the rig without spending a trace; HEALTH shows your remaining trace attempts. Moving isotope particles warn before decaying into temporary blocked nodes; route around them or wait for them to clear. Level 02 has three jagged zones and five fixed hazards; Level 03 has four zones and sixteen fixed hazards, with four traces to secure them.</p></div>
                   </article>
                   <article class="instruction-step half-life-guide-step">
                     <span class="step-number">07</span>

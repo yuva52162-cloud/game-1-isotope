@@ -7,6 +7,12 @@
   const targetAreaElement = document.querySelector("#target-area");
   const remainingAreaElement = document.querySelector("#remaining-area");
   const livesElement = document.querySelector("#lives");
+  const healthCapElement = document.querySelector("#health-cap");
+  const healthPipsElement = document.querySelector("#health-pips");
+  const runTimerElement = document.querySelector("#run-timer");
+  const levelProgressBar = document.querySelector("#level-progress");
+  const levelProgressFill = document.querySelector("#level-progress-fill");
+  const zoneProgressElement = document.querySelector("#zone-progress");
   const thermalReadout = document.querySelector("#thermal-readout");
   const temperaturePhaseElement = document.querySelector("#temperature-phase");
   const temperatureValueElement = document.querySelector("#temperature-value");
@@ -220,6 +226,8 @@
     hazardElapsed: 0,
     territoryPercent: 0,
     statusMessage: "Level 01 target: claim the highlighted territory",
+    runElapsed: 0,
+    collisionCooldown: 0,
     halfLifeElapsed: 0,
     halfLifeCycle: 0,
     sampleNuclei: [],
@@ -245,6 +253,28 @@
     draw();
   }
 
+  function setHudValue(element, value, animate = false) {
+    if (element.textContent === value) return;
+    element.textContent = value;
+    if (animate && !reduceMotion && typeof element.animate === "function") {
+      element.animate(
+        [
+          { opacity: 0.55, transform: "translateY(3px) scale(0.92)" },
+          { opacity: 1, transform: "translateY(0) scale(1.08)", offset: 0.55 },
+          { opacity: 1, transform: "translateY(0) scale(1)" },
+        ],
+        { duration: 380, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)" },
+      );
+    }
+  }
+
+  function formatRunTimer(elapsed) {
+    const totalSeconds = Math.floor(elapsed);
+    const minutes = Math.floor(totalSeconds / 60);
+    const seconds = totalSeconds % 60;
+    return `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
+  }
+
   function updateHud() {
     const targetGroups = targetGroupsByLevel.get(state.selectedLevel);
     const targetArea = targetGroups.reduce((total, group) => total + group.length, 0);
@@ -255,10 +285,33 @@
     const securedZones = targetGroups.filter((group) =>
       group.every((key) => state.claimedCells.has(key)),
     ).length;
-    scoreElement.textContent = `${String(state.territoryPercent).padStart(2, "0")}%`;
-    targetAreaElement.textContent = `${claimedTargetCells}/${targetArea}`;
-    remainingAreaElement.textContent = String(remainingTargetCells);
-    livesElement.textContent = String(state.tracesRemaining).padStart(2, "0");
+    const progress = targetArea ? claimedTargetCells / targetArea : 0;
+    const maxHealth = levels[state.selectedLevel].traces;
+    setHudValue(scoreElement, `${String(state.territoryPercent).padStart(2, "0")}%`, true);
+    setHudValue(targetAreaElement, `${claimedTargetCells}/${targetArea}`, true);
+    setHudValue(remainingAreaElement, `${remainingTargetCells} LEFT`);
+    setHudValue(livesElement, String(state.tracesRemaining).padStart(2, "0"), true);
+    setHudValue(healthCapElement, `/ ${String(maxHealth).padStart(2, "0")}`);
+    setHudValue(runTimerElement, formatRunTimer(state.runElapsed));
+    setHudValue(zoneProgressElement, `${securedZones}/${targetGroups.length} ZONES`);
+    if (healthPipsElement.childElementCount !== maxHealth) {
+      healthPipsElement.replaceChildren();
+      for (let index = 0; index < maxHealth; index += 1) {
+        const pip = document.createElement("span");
+        pip.className = "health-pip";
+        pip.setAttribute("aria-hidden", "true");
+        healthPipsElement.append(pip);
+      }
+    }
+    [...healthPipsElement.children].forEach((pip, index) => {
+      pip.classList.toggle("is-active", index < state.tracesRemaining);
+    });
+    levelProgressBar.setAttribute("aria-valuenow", String(Math.round(progress * 100)));
+    levelProgressBar.setAttribute(
+      "aria-valuetext",
+      `${claimedTargetCells} of ${targetArea} target cells secured`,
+    );
+    levelProgressFill.style.transform = `scaleX(${progress})`;
     objectiveStatus.textContent = targetGroups.length > 1
       ? `${state.statusMessage} · zones ${securedZones}/${targetGroups.length}`
       : state.statusMessage;
@@ -596,6 +649,8 @@
 
   function startGame() {
     state.mode = "playing";
+    state.runElapsed = 0;
+    state.collisionCooldown = 0;
     const levelNumber = getLevelNumber();
     document.body.dataset.levelTheme = state.selectedLevel;
     levelThemeCaption.textContent = getLevelCaption();
@@ -653,6 +708,9 @@
 
   function update(delta) {
     if (state.mode === "playing") {
+      state.runElapsed += delta;
+      state.collisionCooldown = Math.max(0, state.collisionCooldown - delta);
+      setHudValue(runTimerElement, formatRunTimer(state.runElapsed));
       if (!reduceMotion) state.thermalElapsed += delta;
       const horizontal =
         Number(heldKeys.has("ArrowRight") || heldKeys.has("d")) -
@@ -700,6 +758,7 @@
   }
 
   function spawnDecaySparks(particle) {
+    if (reduceMotion) return;
     const burstCount = 5;
     for (let index = 0; index < burstCount; index += 1) {
       const angle = (Math.PI * 2 * index) / burstCount + Math.random() * 0.45;
@@ -1027,6 +1086,9 @@
         captured += 1;
       }
     }
+    if (captured > 0) {
+      spawnDecaySparks({ ...nodeToWorld(end), color: "#8df5ff" });
+    }
 
     state.tracesRemaining -= 1;
     state.isTracing = false;
@@ -1108,6 +1170,19 @@
     state.wheelRotationTarget += (signedStep * grid.cellSize) / planimeterWheelRadius;
   }
 
+  function showRailCollision(node, message) {
+    if (state.collisionCooldown > 0) return;
+    state.collisionCooldown = 0.3;
+    const boundaryNode = {
+      column: Math.max(0, Math.min(grid.columns, node.column)),
+      row: Math.max(0, Math.min(grid.rows, node.row)),
+    };
+    const position = nodeToWorld(boundaryNode);
+    spawnDecaySparks({ ...position, color: "#8df5ff" });
+    state.statusMessage = message;
+    updateHud();
+  }
+
   function moveGridNode(next, autoClose) {
     if (state.mode !== "playing") return;
     if (
@@ -1115,12 +1190,17 @@
       next.column > grid.columns ||
       next.row < 0 ||
       next.row > grid.rows
-    ) return false;
+    ) {
+      showRailCollision(next, "Boundary lock · the planimeter must stay on the grid");
+      return false;
+    }
     if (state.blockedNodes.has(`${next.column},${next.row}`)) {
-      state.statusMessage = state.dynamicHazards.has(`${next.column},${next.row}`)
-        ? "Isotope decay blocks this rail node · route around it or wait for clearance"
-        : "Blocked rail node · route around the reactor hazard";
-      updateHud();
+      showRailCollision(
+        next,
+        state.dynamicHazards.has(`${next.column},${next.row}`)
+          ? "Isotope decay blocks this rail node · route around it or wait for clearance"
+          : "Blocked rail node · route around the reactor hazard",
+      );
       return false;
     }
     if (sameNode(state.cursor, next)) return false;
@@ -1146,8 +1226,7 @@
     }
 
     if (state.trace.some((node) => sameNode(node, next))) {
-      state.statusMessage = "Trace cannot cross itself · choose a new grid node";
-      updateHud();
+      showRailCollision(next, "Trace collision · avoid crossing your own path");
       return false;
     }
 
