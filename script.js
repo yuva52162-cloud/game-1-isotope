@@ -45,6 +45,7 @@
 
   const world = { width: 800, height: 450 };
   const grid = { columns: 18, rows: 10, cellSize: 32, left: 112, top: 45 };
+  const planimeterWheelRadius = 13;
   const thermalCycle = {
     duration: 18,
     coolEnd: 5,
@@ -155,6 +156,8 @@
     mode: "ready",
     lastFrame: 0,
     moveTimer: 0,
+    moveHoldTime: 0,
+    activeMoveDirection: null,
     lastDirection: null,
     wheelRemainder: 0,
     pointerActive: false,
@@ -166,6 +169,7 @@
     thermalPhase: "cool",
     thermalPhaseLabel: "COOL / STABLE",
     wheelRotation: 0,
+    wheelRotationTarget: 0,
     tutorialStep: 0,
     selectedLevel: "calibration",
     cursor: { column: 11, row: 0 },
@@ -463,8 +467,12 @@
       : getStartMarker();
     state.visualCursor = { ...state.cursor };
     state.moveTimer = 0;
+    state.moveHoldTime = 0;
+    state.activeMoveDirection = null;
     state.lastDirection = null;
     state.wheelRemainder = 0;
+    state.wheelRotation = 0;
+    state.wheelRotationTarget = 0;
     state.pointerActive = false;
     state.pointerMovedDuringPress = false;
     heldKeys.clear();
@@ -500,27 +508,32 @@
       else if (vertical) direction = [0, vertical];
 
       if (direction) {
+        const directionKey = direction.join(",");
+        if (state.activeMoveDirection !== directionKey) {
+          state.activeMoveDirection = directionKey;
+          state.moveHoldTime = 0;
+          state.moveTimer = 0;
+        }
+        state.moveHoldTime += delta;
         state.moveTimer -= delta;
         if (state.moveTimer <= 0) {
           moveCursor(direction[0], direction[1]);
-          state.moveTimer = 0.095;
+          const acceleration = Math.min(state.moveHoldTime / 0.9, 1);
+          state.moveTimer = 0.12 - acceleration * 0.045;
         }
       } else {
         state.moveTimer = 0;
+        state.moveHoldTime = 0;
+        state.activeMoveDirection = null;
       }
     }
 
     updateThermalHud();
-    const easing = 1 - Math.exp(-delta * 22);
-    const previousVisualColumn = state.visualCursor.column;
-    const previousVisualRow = state.visualCursor.row;
+    const easing = reduceMotion ? 1 : 1 - Math.exp(-delta * 22);
     state.visualCursor.column += (state.cursor.column - state.visualCursor.column) * easing;
     state.visualCursor.row += (state.cursor.row - state.visualCursor.row) * easing;
-    state.wheelRotation +=
-      Math.hypot(
-        state.visualCursor.column - previousVisualColumn,
-        state.visualCursor.row - previousVisualRow,
-      ) * Math.PI * 1.5;
+    const wheelEasing = reduceMotion ? 1 : 1 - Math.exp(-delta * 25);
+    state.wheelRotation += (state.wheelRotationTarget - state.wheelRotation) * wheelEasing;
     updateVisualEffects(delta);
   }
 
@@ -587,7 +600,15 @@
   }
 
   function isBoundary(node) {
-    return node.column === 0 || node.column === grid.columns || node.row === 0 || node.row === grid.rows;
+    return getBoundarySide(node) !== null;
+  }
+
+  function getBoundarySide(node) {
+    if (node.row === 0) return "top";
+    if (node.column === grid.columns) return "right";
+    if (node.row === grid.rows) return "bottom";
+    if (node.column === 0) return "left";
+    return null;
   }
 
   function sharesBoundaryEdge(first, second) {
@@ -741,7 +762,7 @@
       ? state.tutorialStep === 1
         ? "Tutorial 2/3 · trace from START and connect to another boundary"
         : `Tutorial 3/3 · trace the remaining ${state.targetCells.size - updateTerritory().claimedTargetCells} target cells`
-      : "Trace active · connect to another boundary to claim territory";
+      : `Trace active · ${getBoundarySide(state.cursor)} boundary · connect to another edge to claim territory`;
     updateHud();
   }
 
@@ -760,6 +781,13 @@
     );
   }
 
+  function advanceWheelRotation(next) {
+    const columnStep = next.column - state.cursor.column;
+    const rowStep = next.row - state.cursor.row;
+    const signedStep = Math.abs(columnStep) >= Math.abs(rowStep) ? columnStep : rowStep;
+    state.wheelRotationTarget += (signedStep * grid.cellSize) / planimeterWheelRadius;
+  }
+
   function moveGridNode(next, autoClose) {
     if (state.mode !== "playing") return;
     if (
@@ -776,6 +804,7 @@
     if (sameNode(state.cursor, next)) return false;
 
     if (!state.isTracing) {
+      advanceWheelRotation(next);
       state.cursor = next;
       if (state.selectedLevel === "calibration" && state.tutorialStep === 0) {
         if (sameNode(next, getStartMarker())) {
@@ -785,8 +814,9 @@
           state.statusMessage = "Tutorial 1/3 · align the planimeter with the glowing start node";
         }
       } else {
-        state.statusMessage = isBoundary(next)
-          ? "At the boundary · press Space or Begin trace"
+        const boundarySide = getBoundarySide(next);
+        state.statusMessage = boundarySide
+          ? `${boundarySide.toUpperCase()} boundary locked · press Space or Begin trace`
           : "Planimeter positioned · move to a boundary to begin";
       }
       updateHud();
@@ -799,6 +829,7 @@
       return false;
     }
 
+    advanceWheelRotation(next);
     state.cursor = next;
     state.trace.push({ ...next });
     if (autoClose && closesTrace(state.trace[0], next)) {
@@ -806,8 +837,9 @@
       return true;
     }
 
-    state.statusMessage = isBoundary(next) && !closesTrace(state.trace[0], next)
-      ? "Following the start rail · move to another boundary to close"
+    const boundarySide = getBoundarySide(next);
+    state.statusMessage = boundarySide && !closesTrace(state.trace[0], next)
+      ? `Following the ${boundarySide} rail · connect to another boundary to close`
       : `Tracing · ${state.trace.length - 1} grid steps`;
     updateHud();
     return true;
@@ -833,11 +865,6 @@
 
   function movePointerToNode(target) {
     if (state.mode !== "playing") return;
-    if (!state.isTracing) {
-      moveGridNode(target, false);
-      return;
-    }
-
     let remaining = grid.columns + grid.rows + 1;
     while (!sameNode(state.cursor, target) && remaining > 0) {
       const deltaColumn = target.column - state.cursor.column;
@@ -1715,7 +1742,8 @@
     }
 
     const cursor = nodeToWorld(state.visualCursor);
-    const pulse = 8 + Math.sin(time * 4) * 1.4;
+    const boundarySide = getBoundarySide(state.cursor);
+    const pulse = (boundarySide ? 10 : 8) + Math.sin(time * 4) * 1.4;
     if (state.isTracing && state.trace.length) {
       const tracePoints = state.trace.slice(0, -1).map(nodeToWorld);
       tracePoints.push(cursor);
@@ -1755,16 +1783,39 @@
     }
 
     context.save();
-    context.strokeStyle = palette.cursor;
-    context.lineWidth = 1.5;
-    context.shadowColor = palette.cursorGlow;
-    context.shadowBlur = 16;
+    context.strokeStyle = boundarySide ? palette.startLabel : palette.cursor;
+    context.lineWidth = boundarySide ? 2 : 1.5;
+    context.shadowColor = boundarySide ? palette.startLine : palette.cursorGlow;
+    context.shadowBlur = boundarySide ? 20 : 16;
     context.beginPath();
     context.arc(cursor.x, cursor.y, pulse, 0, Math.PI * 2);
     context.stroke();
+    if (boundarySide) {
+      context.save();
+      context.strokeStyle = palette.startLabel;
+      context.lineWidth = 2.4;
+      context.shadowColor = palette.cursorGlow;
+      context.shadowBlur = 14;
+      context.beginPath();
+      if (boundarySide === "top") {
+        context.moveTo(cursor.x - 9, grid.top + 2);
+        context.lineTo(cursor.x + 9, grid.top + 2);
+      } else if (boundarySide === "right") {
+        context.moveTo(grid.left + grid.columns * cell - 2, cursor.y - 9);
+        context.lineTo(grid.left + grid.columns * cell - 2, cursor.y + 9);
+      } else if (boundarySide === "bottom") {
+        context.moveTo(cursor.x - 9, bottom - 2);
+        context.lineTo(cursor.x + 9, bottom - 2);
+      } else {
+        context.moveTo(grid.left + 2, cursor.y - 9);
+        context.lineTo(grid.left + 2, cursor.y + 9);
+      }
+      context.stroke();
+      context.restore();
+    }
     context.save();
     context.translate(cursor.x, cursor.y);
-    context.rotate((state.wheelRotation + time * 0.08) % (Math.PI * 2));
+    context.rotate(state.wheelRotation % (Math.PI * 2));
     context.strokeStyle = palette.wheel;
     context.lineWidth = 1;
     context.shadowColor = palette.cursorGlow;
@@ -1772,7 +1823,7 @@
     context.setLineDash([2, 3]);
     context.lineDashOffset = -state.wheelRotation * 2;
     context.beginPath();
-    context.arc(0, 0, 13, 0, Math.PI * 2);
+    context.arc(0, 0, planimeterWheelRadius, 0, Math.PI * 2);
     context.stroke();
     context.setLineDash([]);
     for (let spoke = 0; spoke < 8; spoke += 1) {
@@ -1917,9 +1968,17 @@
   canvas.addEventListener("wheel", (event) => {
     if (state.mode !== "playing") return;
     event.preventDefault();
-    const wheelStep = 100;
-    const multiplier = event.deltaMode === WheelEvent.DOM_DELTA_PIXEL ? 1 : wheelStep;
-    state.wheelRemainder += event.deltaY * multiplier;
+    const wheelStep = 96;
+    const deltaMultiplier = event.deltaMode === WheelEvent.DOM_DELTA_LINE
+      ? 36
+      : event.deltaMode === WheelEvent.DOM_DELTA_PAGE
+        ? wheelStep * 2
+        : 1;
+    const maxWheelDelta = wheelStep * 3;
+    state.wheelRemainder = Math.max(
+      -maxWheelDelta,
+      Math.min(maxWheelDelta, state.wheelRemainder + event.deltaY * deltaMultiplier),
+    );
     while (Math.abs(state.wheelRemainder) >= wheelStep) {
       const direction = Math.sign(state.wheelRemainder);
       moveCursor(0, direction);
