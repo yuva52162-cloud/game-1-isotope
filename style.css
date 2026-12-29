@@ -98,7 +98,7 @@ button {
 }
 
 #lives {
-  color: #ff83bf;
+  color: #78ebff;
   letter-spacing: 0.15em;
 }
 
@@ -139,6 +139,7 @@ h1 {
 
 .game-hint {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 7px;
   margin: 22px 0 0;
@@ -155,6 +156,11 @@ h1 {
   border-radius: 6px;
   color: #d4d2e0;
   font-size: 13px;
+}
+
+.key-wide {
+  padding: 0 6px;
+  font-size: 8px;
 }
 
 .hint-divider {
@@ -642,10 +648,40 @@ kbd {
 }
 
 .game-footer {
+  justify-content: space-between;
   gap: 11px;
   padding-top: 15px;
   color: #777e96;
   font-size: 11px;
+}
+
+.trace-button {
+  min-height: 34px;
+  padding: 0 14px;
+  border: 1px solid rgba(95, 226, 247, 0.4);
+  border-radius: 7px;
+  background: rgba(15, 99, 132, 0.28);
+  color: #a9f5ff;
+  cursor: pointer;
+  font: 600 9px "DM Mono", monospace;
+  letter-spacing: 0.06em;
+  transition: border-color 150ms ease, background 150ms ease, box-shadow 150ms ease;
+}
+
+.trace-button:hover:not(:disabled) {
+  border-color: rgba(105, 242, 255, 0.85);
+  background: rgba(25, 143, 180, 0.42);
+  box-shadow: 0 0 16px rgba(72, 220, 247, 0.2);
+}
+
+.trace-button:disabled {
+  cursor: default;
+  opacity: 0.48;
+}
+
+.trace-button:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 2px;
 }
 
 .footer-dot {
@@ -809,6 +845,10 @@ kbd {
     align-items: flex-start;
     flex-wrap: wrap;
     line-height: 1.6;
+  }
+
+  .trace-button {
+    width: 100%;
   }
 }
 

@@ -4,8 +4,8 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#06121d">
-    <meta name="description" content="Catch glowing particles in a neon isotope laboratory.">
-    <title>Isotope Lab — Neon Cyclotron</title>
+    <meta name="description" content="Map isotope territory with a beginner-friendly planimeter rig.">
+    <title>Isotope Lab — Planimeter Level 01</title>
     <link rel="stylesheet" href="style.css">
     <script src="script.js" defer></script>
   </head>
@@ -18,12 +18,12 @@
         </a>
         <div class="status" aria-label="Game status">
           <div class="stat">
-            <span class="stat-label">SCORE</span>
-            <strong id="score" aria-live="polite">000</strong>
+            <span class="stat-label">TERRITORY</span>
+            <strong id="score" aria-live="polite">00%</strong>
           </div>
           <div class="stat">
-            <span class="stat-label">LIVES</span>
-            <strong id="lives" aria-live="polite">♥ ♥ ♥</strong>
+            <span class="stat-label">TRACES</span>
+            <strong id="lives" aria-live="polite">05</strong>
           </div>
         </div>
       </header>
@@ -31,30 +31,30 @@
       <section class="game-panel" aria-label="Isotope Lab game">
         <div class="game-heading">
           <div>
-            <p class="eyebrow">PARTICLE CONTAINMENT // ACTIVE</p>
-            <h1>Catch the particles.</h1>
+            <p class="eyebrow" id="game-level-label">LEVEL 01 // TERRITORY CALIBRATION</p>
+            <h1 id="game-heading-title">Claim the marked zone.</h1>
           </div>
-          <p class="game-hint"><span class="key">←</span> <span class="key">→</span> move <span class="hint-divider">·</span> or drag</p>
+          <p class="game-hint"><span class="key">←</span> <span class="key">↑</span> <span class="key">↓</span> <span class="key">→</span> move <span class="hint-divider">·</span> <span class="key">SPACE</span> trace</p>
         </div>
 
         <div class="canvas-wrap">
-          <canvas id="game-canvas" aria-label="Animated isotope laboratory game. Move the catcher to collect glowing particles." role="img"></canvas>
+          <canvas id="game-canvas" aria-label="Isotope laboratory territory grid. Move the planimeter from the marked boundary and trace the highlighted target zone." role="img"></canvas>
           <div class="overlay" id="game-overlay">
             <section class="menu-screen" id="menu-screen" aria-labelledby="menu-title">
               <div class="menu-panel">
                 <div class="menu-topline">
-                  <span class="lab-code"><span class="code-dot"></span> NCL-04 <span class="code-divider">/</span> PARTICLE DIVISION</span>
+                  <span class="lab-code"><span class="code-dot"></span> NCL-04 <span class="code-divider">/</span> PLANIMETER RIG</span>
                   <span class="system-status"><span class="status-pulse"></span> SYSTEM READY</span>
                 </div>
 
                 <div class="menu-layout">
                   <div class="menu-intro">
-                    <p class="eyebrow" id="menu-eyebrow">NEON CYCLOTRON // FIELD TEST 04</p>
+                    <p class="eyebrow" id="menu-eyebrow">PLANIMETER RIG // LEVEL 01</p>
                     <h2 class="menu-title" id="menu-title"><span>ISOTOPE</span><span class="title-accent">RUNNER</span></h2>
-                    <p class="intro-copy" id="menu-copy">The containment field is unstable. Catch the particles before they breach the lab.</p>
+                    <p class="intro-copy" id="menu-copy">A calm first survey. Trace the marked strip and claim 39% of the isotope grid.</p>
                     <div class="feature-tags" aria-label="Game features">
-                      <span>◎ LIVE CORE</span>
-                      <span>↗ 3 SECTORS</span>
+                      <span>▦ PLANIMETER GRID</span>
+                      <span>↗ TERRITORY TARGET</span>
                     </div>
                   </div>
 
@@ -64,28 +64,28 @@
                       <span class="section-count">01 — 03</span>
                     </div>
                     <div class="level-list" role="group" aria-label="Select a difficulty level">
-                      <button class="level-button" type="button" data-level="calibration" aria-pressed="false">
+                      <button class="level-button is-selected" type="button" data-level="calibration" aria-pressed="true">
                         <span class="level-index">01</span>
-                        <span class="level-details"><strong>CALIBRATION</strong><small>Gentle particle flow</small></span>
+                        <span class="level-details"><strong>CALIBRATION</strong><small>Level 01 · 39% target · 5 traces</small></span>
                         <span class="level-meter meter-one" aria-label="Easy"></span>
                         <span class="level-check" aria-hidden="true">✓</span>
                       </button>
-                      <button class="level-button is-selected" type="button" data-level="containment" aria-pressed="true">
+                      <button class="level-button" type="button" data-level="containment" aria-pressed="false">
                         <span class="level-index">02</span>
-                        <span class="level-details"><strong>CONTAINMENT</strong><small>Standard reactor load</small></span>
+                        <span class="level-details"><strong>CONTAINMENT</strong><small>Level 02 · 44% target · 4 traces</small></span>
                         <span class="level-meter meter-two" aria-label="Medium"></span>
                         <span class="level-check" aria-hidden="true">✓</span>
                       </button>
                       <button class="level-button" type="button" data-level="critical" aria-pressed="false">
                         <span class="level-index">03</span>
-                        <span class="level-details"><strong>CRITICAL MASS</strong><small>High-speed particle storm</small></span>
+                        <span class="level-details"><strong>CRITICAL MASS</strong><small>Level 03 · 50% target · 3 traces</small></span>
                         <span class="level-meter meter-three" aria-label="Hard"></span>
                         <span class="level-check" aria-hidden="true">✓</span>
                       </button>
                     </div>
                     <div class="menu-actions">
                       <button class="play-button menu-start" id="play-button" type="button">
-                        <span id="play-button-label">Start mission</span><span class="button-arrow" aria-hidden="true">↗</span>
+                        <span id="play-button-label">Start level 01</span><span class="button-arrow" aria-hidden="true">↗</span>
                       </button>
                       <button class="instructions-button" id="instructions-button" type="button">
                         <span class="help-icon" aria-hidden="true">?</span> How to play
@@ -93,7 +93,7 @@
                     </div>
                   </div>
                 </div>
-                <div class="menu-bottomline"><span>ARROWS / A D TO MOVE</span><span>KEEP THE CORE STABLE <span class="footer-star" aria-hidden="true">✦</span></span></div>
+                <div class="menu-bottomline"><span>ARROWS / W A S D TO MOVE</span><span>TRACE THE BLUE TARGET <span class="footer-star" aria-hidden="true">✦</span></span></div>
               </div>
             </section>
 
@@ -104,35 +104,35 @@
                   <span class="system-status"><span class="status-pulse"></span> QUICK BRIEFING</span>
                 </div>
                 <div class="instructions-heading">
-                  <p class="eyebrow">OPERATOR TRAINING // 5 MECHANICS</p>
+                  <p class="eyebrow">LEVEL 01 // PLANIMETER TRAINING</p>
                   <h2 class="menu-title instructions-title" id="instructions-title">FIELD <span class="title-accent">MANUAL</span></h2>
-                  <p class="intro-copy">Guide the planimeter, close traces, and claim territory while the thermal field shifts.</p>
+                  <p class="intro-copy">The blue thermal field is locked to a cool, stable cycle for your first territory survey.</p>
                 </div>
                 <div class="instruction-list">
                   <article class="instruction-step">
                     <span class="step-number">01</span>
-                    <div><h3>PLANIMETER MOVEMENT</h3><p>Steer the planimeter through the field with <kbd>←</kbd> <kbd>→</kbd> or <kbd>A</kbd> <kbd>D</kbd>. On touch screens, drag to move its pointer.</p></div>
+                    <div><h3>PLANIMETER MOVEMENT</h3><p>Move one grid node at a time with the arrow keys or <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd>. Level 01 starts on the marked top rail.</p></div>
                   </article>
                   <article class="instruction-step">
                     <span class="step-number">02</span>
-                    <div><h3>BOUNDARY TRACING</h3><p>Start from a secure boundary, trace through open territory, then reconnect to seal a loop. Unclosed traces remain exposed.</p></div>
+                    <div><h3>BOUNDARY TRACING</h3><p>Press <kbd>SPACE</kbd> or Begin trace, then guide a line to another boundary. It closes automatically; <kbd>ESC</kbd> cancels an open trace.</p></div>
                   </article>
                   <article class="instruction-step">
                     <span class="step-number">03</span>
-                    <div><h3>TERRITORY CALCULATION</h3><p>A completed trace measures its enclosed area and adds it to your claimed territory. Bigger loops claim more, but take longer to close.</p></div>
+                    <div><h3>TERRITORY CALCULATION</h3><p>Closed loops claim grid cells. Fill the blue target strip to reach 39% territory and complete the level.</p></div>
                   </article>
                   <article class="instruction-step temperature-step">
                     <span class="step-number">04</span>
-                    <div><h3>TEMPERATURE CYCLE</h3><p><strong class="temperature-cool">COOL</strong> fields are steadier and lower-risk. <strong class="temperature-hot">HOT</strong> fields trace faster, but become unstable and more dangerous.</p></div>
+                    <div><h3>TEMPERATURE CYCLE</h3><p>Level 01 is fixed at <strong class="temperature-cool">COOL / STABLE</strong>. There is no heat penalty while learning the grid.</p></div>
                   </article>
                   <article class="instruction-step half-line-step">
                     <span class="step-number">05</span>
-                    <div><h3>HALF-LINE MECHANICS</h3><p>A half-line runs straight from the planimeter to the opposite boundary. Reaching that edge closes the cut, divides the field, and claims eligible territory.</p></div>
+                    <div><h3>HALF-LINE MECHANICS</h3><p>Trace straight down from the start marker to the opposite rail. This divides the grid and claims the highlighted right-hand target.</p></div>
                   </article>
                 </div>
                 <div class="instruction-actions">
                   <button class="text-button" id="back-button" type="button"><span aria-hidden="true">←</span> Back to menu</button>
-                  <button class="play-button menu-start" id="instructions-play-button" type="button"><span>Start mission</span><span class="button-arrow" aria-hidden="true">↗</span></button>
+                  <button class="play-button menu-start" id="instructions-play-button" type="button"><span id="instructions-play-label">Start level 01</span><span class="button-arrow" aria-hidden="true">↗</span></button>
                 </div>
               </div>
             </section>
@@ -140,9 +140,8 @@
         </div>
 
         <footer class="game-footer">
-          <span>Collect particles to build your score</span>
-          <span class="footer-dot" aria-hidden="true"></span>
-          <span>Containment limit: 3 leaks</span>
+          <span id="objective-status" aria-live="polite">Level 01 target: claim the highlighted territory</span>
+          <button class="trace-button" id="trace-button" type="button" disabled>Begin trace</button>
         </footer>
       </section>
 

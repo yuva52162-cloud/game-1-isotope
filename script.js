@@ -5,9 +5,13 @@
   const context = canvas.getContext("2d");
   const scoreElement = document.querySelector("#score");
   const livesElement = document.querySelector("#lives");
+  const gameLevelLabel = document.querySelector("#game-level-label");
+  const instructionsPlayLabel = document.querySelector("#instructions-play-label");
   const overlay = document.querySelector("#game-overlay");
   const menuScreen = document.querySelector("#menu-screen");
   const instructionsScreen = document.querySelector("#instructions-screen");
+  const objectiveStatus = document.querySelector("#objective-status");
+  const traceButton = document.querySelector("#trace-button");
   const menuEyebrow = document.querySelector("#menu-eyebrow");
   const menuCopy = document.querySelector("#menu-copy");
   const playButton = document.querySelector("#play-button");
@@ -19,14 +23,18 @@
   const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   const world = { width: 800, height: 450 };
+  const grid = { columns: 18, rows: 10, cellSize: 32, left: 112, top: 45 };
   const levels = {
-    calibration: { speedMultiplier: 0.76, spawnInterval: 1.12, minimumInterval: 0.6 },
-    containment: { speedMultiplier: 1, spawnInterval: 0.9, minimumInterval: 0.38 },
-    critical: { speedMultiplier: 1.32, spawnInterval: 0.7, minimumInterval: 0.3 },
+    calibration: { targetColumns: 7, traces: 5 },
+    containment: { targetColumns: 8, traces: 4 },
+    critical: { targetColumns: 9, traces: 3 },
   };
-  const player = { x: 400, y: 405, width: 86, height: 14, speed: 470 };
-  const keys = new Set();
-  const stars = [];
+  const levelNames = {
+    calibration: "TERRITORY CALIBRATION",
+    containment: "FIELD CONTAINMENT",
+    critical: "CRITICAL MASS",
+  };
+  const levelKeys = Object.keys(levels);
   const backgroundStars = Array.from({ length: 75 }, () => ({
     x: Math.random() * world.width,
     y: Math.random() * world.height,
@@ -35,13 +43,18 @@
   }));
   const state = {
     mode: "ready",
-    score: 0,
-    lives: 3,
-    spawnTimer: 0,
     lastFrame: 0,
     pointerActive: false,
     elapsed: 0,
-    selectedLevel: "containment",
+    selectedLevel: "calibration",
+    cursor: { column: 11, row: 0 },
+    trace: [],
+    isTracing: false,
+    tracesRemaining: levels.calibration.traces,
+    claimedCells: new Set(),
+    targetCells: new Set(),
+    territoryPercent: 0,
+    statusMessage: "Level 01 target: claim the highlighted territory",
   };
 
   function resizeCanvas() {
@@ -49,125 +62,289 @@
     const pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
     canvas.width = Math.round(bounds.width * pixelRatio);
     canvas.height = Math.round(bounds.height * pixelRatio);
+    const scale = Math.min(canvas.width / world.width, canvas.height / world.height);
+    const offsetX = (canvas.width - world.width * scale) / 2;
+    const offsetY = (canvas.height - world.height * scale) / 2;
     context.setTransform(
-      canvas.width / world.width,
+      scale,
       0,
       0,
-      canvas.height / world.height,
-      0,
-      0,
+      scale,
+      offsetX,
+      offsetY,
     );
     draw();
   }
 
   function updateHud() {
-    scoreElement.textContent = String(state.score).padStart(3, "0");
-    livesElement.textContent = `${"♥ ".repeat(state.lives).trim()}${state.lives ? "" : "—"}`;
+    scoreElement.textContent = `${String(state.territoryPercent).padStart(2, "0")}%`;
+    livesElement.textContent = String(state.tracesRemaining).padStart(2, "0");
+    objectiveStatus.textContent = state.statusMessage;
+    traceButton.textContent = state.isTracing ? "Cancel trace" : "Begin trace";
+    traceButton.disabled = state.mode !== "playing";
+  }
+
+  function getTargetPercent(levelKey = state.selectedLevel) {
+    return Math.round((levels[levelKey].targetColumns / grid.columns) * 100);
+  }
+
+  function getLevelNumber(levelKey = state.selectedLevel) {
+    return String(levelKeys.indexOf(levelKey) + 1).padStart(2, "0");
   }
 
   function showOverlay(kind) {
     menuScreen.hidden = false;
     instructionsScreen.hidden = true;
-    if (kind === "over") {
-      menuEyebrow.textContent = "CONTAINMENT LOST // RESTART?";
-      menuCopy.textContent = `Core offline. You collected ${state.score} ${state.score === 1 ? "particle" : "particles"}. Choose a sector and try again.`;
-      playButtonLabel.textContent = "Run it again";
+    if (kind === "won") {
+      menuEyebrow.textContent = "TARGET TERRITORY SECURED";
+      menuCopy.textContent = `Excellent survey. You claimed ${state.territoryPercent}% of the isotope grid. Level ${getLevelNumber()} is complete.`;
+      playButtonLabel.textContent = "Survey again";
+    } else if (kind === "over") {
+      menuEyebrow.textContent = "TRACE LIMIT REACHED";
+      menuCopy.textContent = `You secured ${state.territoryPercent}% territory. Recalibrate the planimeter and try again.`;
+      playButtonLabel.textContent = "Retry level";
     } else {
-      menuEyebrow.textContent = "NEON CYCLOTRON // FIELD TEST 04";
-      menuCopy.textContent = "The containment field is unstable. Catch the particles before they breach the lab.";
-      playButtonLabel.textContent = "Start mission";
+      const levelNumber = getLevelNumber();
+      menuEyebrow.textContent = `PLANIMETER RIG // LEVEL ${levelNumber}`;
+      menuCopy.textContent = `Trace the marked strip and claim ${getTargetPercent()}% of the isotope grid.`;
+      playButtonLabel.textContent = `Start level ${levelNumber}`;
     }
     overlay.classList.remove("is-hidden");
   }
 
   function startGame() {
     state.mode = "playing";
-    state.score = 0;
-    state.lives = 3;
-    state.spawnTimer = 0;
-    player.x = world.width / 2;
-    stars.length = 0;
+    const levelNumber = getLevelNumber();
+    gameLevelLabel.textContent = `LEVEL ${levelNumber} // ${levelNames[state.selectedLevel]}`;
+    state.tracesRemaining = levels[state.selectedLevel].traces;
+    state.claimedCells.clear();
+    state.targetCells.clear();
+    state.territoryPercent = 0;
+    state.isTracing = false;
+    state.trace = [];
+    state.cursor = {
+      column: grid.columns - levels[state.selectedLevel].targetColumns,
+      row: 0,
+    };
+    for (let row = 0; row < grid.rows; row += 1) {
+      for (let column = state.cursor.column; column < grid.columns; column += 1) {
+        state.targetCells.add(`${column},${row}`);
+      }
+    }
+    state.statusMessage = `Target ${Math.round((state.targetCells.size / (grid.columns * grid.rows)) * 100)}% · press Space or Begin trace`;
     updateHud();
     overlay.classList.add("is-hidden");
   }
 
-  function spawnStar() {
-    const radius = 8 + Math.random() * 5;
-    const colors = ["#6df5ff", "#c5a5ff", "#8dffe1"];
-    const level = levels[state.selectedLevel];
-    stars.push({
-      x: radius + Math.random() * (world.width - radius * 2),
-      y: -radius,
-      radius,
-      speed: (115 + Math.random() * 85 + Math.min(state.score * 2, 130)) * level.speedMultiplier,
-      rotation: Math.random() * Math.PI,
-      spin: (Math.random() - 0.5) * 2.5,
-      color: colors[Math.floor(Math.random() * colors.length)],
-    });
+  function nodeToWorld(node) {
+    return {
+      x: grid.left + node.column * grid.cellSize,
+      y: grid.top + node.row * grid.cellSize,
+    };
   }
 
-  function update(delta) {
-    if (state.mode !== "playing") return;
+  function isBoundary(node) {
+    return node.column === 0 || node.column === grid.columns || node.row === 0 || node.row === grid.rows;
+  }
 
-    if (keys.has("ArrowLeft") || keys.has("a")) player.x -= player.speed * delta;
-    if (keys.has("ArrowRight") || keys.has("d")) player.x += player.speed * delta;
-    player.x = Math.max(player.width / 2, Math.min(world.width - player.width / 2, player.x));
+  function sameNode(first, second) {
+    return first.column === second.column && first.row === second.row;
+  }
 
-    state.spawnTimer -= delta;
-    if (state.spawnTimer <= 0) {
-      spawnStar();
-      const level = levels[state.selectedLevel];
-      state.spawnTimer = Math.max(level.minimumInterval, level.spawnInterval - state.score * 0.012);
+  function boundaryCycle() {
+    const nodes = [];
+    for (let column = 0; column <= grid.columns; column += 1) nodes.push({ column, row: 0 });
+    for (let row = 1; row <= grid.rows; row += 1) nodes.push({ column: grid.columns, row });
+    for (let column = grid.columns - 1; column >= 0; column -= 1) nodes.push({ column, row: grid.rows });
+    for (let row = grid.rows - 1; row > 0; row -= 1) nodes.push({ column: 0, row });
+    return nodes;
+  }
+
+  function boundaryRoute(from, to, direction) {
+    const cycle = boundaryCycle();
+    const startIndex = cycle.findIndex((node) => sameNode(node, from));
+    const route = [cycle[startIndex]];
+    let index = startIndex;
+    while (!sameNode(cycle[index], to)) {
+      index = (index + direction + cycle.length) % cycle.length;
+      route.push(cycle[index]);
     }
+    return route;
+  }
 
-    for (let index = stars.length - 1; index >= 0; index -= 1) {
-      const star = stars[index];
-      star.y += star.speed * delta;
-      star.rotation += star.spin * delta;
+  function polygonArea(points) {
+    let area = 0;
+    for (let index = 0; index < points.length; index += 1) {
+      const current = points[index];
+      const next = points[(index + 1) % points.length];
+      area += current.x * next.y - next.x * current.y;
+    }
+    return Math.abs(area) / 2;
+  }
 
-      const caught =
-        star.y + star.radius >= player.y &&
-        star.y - star.radius <= player.y + player.height &&
-        star.x >= player.x - player.width / 2 - star.radius &&
-        star.x <= player.x + player.width / 2 + star.radius;
+  function pointInPolygon(point, polygon) {
+    let inside = false;
+    for (let index = 0, previous = polygon.length - 1; index < polygon.length; previous = index, index += 1) {
+      const currentPoint = polygon[index];
+      const previousPoint = polygon[previous];
+      const crossesEdge =
+        currentPoint.y > point.y !== previousPoint.y > point.y &&
+        point.x <
+          ((previousPoint.x - currentPoint.x) * (point.y - currentPoint.y)) /
+            (previousPoint.y - currentPoint.y) +
+            currentPoint.x;
+      if (crossesEdge) inside = !inside;
+    }
+    return inside;
+  }
 
-      if (caught) {
-        stars.splice(index, 1);
-        state.score += 1;
-        updateHud();
-      } else if (star.y - star.radius > world.height) {
-        stars.splice(index, 1);
-        state.lives -= 1;
-        updateHud();
-        if (state.lives === 0) {
-          state.mode = "over";
-          showOverlay("over");
-          break;
+  function updateTerritory() {
+    const totalCells = grid.columns * grid.rows;
+    state.territoryPercent = Math.round((state.claimedCells.size / totalCells) * 100);
+    const claimedTargetCells = [...state.targetCells].filter((key) => state.claimedCells.has(key)).length;
+    const targetPercent = Math.round((state.targetCells.size / totalCells) * 100);
+    return { claimedTargetCells, targetPercent };
+  }
+
+  function captureTrace() {
+    const start = state.trace[0];
+    const end = state.trace[state.trace.length - 1];
+    const forwardRoute = boundaryRoute(end, start, 1);
+    const backwardRoute = boundaryRoute(end, start, -1);
+    const makePolygon = (route) => [
+      ...state.trace.map(nodeToWorld),
+      ...route.slice(1).map(nodeToWorld),
+    ];
+    const forwardPolygon = makePolygon(forwardRoute);
+    const backwardPolygon = makePolygon(backwardRoute);
+    const polygon =
+      polygonArea(forwardPolygon) <= polygonArea(backwardPolygon)
+        ? forwardPolygon
+        : backwardPolygon;
+    let captured = 0;
+
+    for (let row = 0; row < grid.rows; row += 1) {
+      for (let column = 0; column < grid.columns; column += 1) {
+        const key = `${column},${row}`;
+        const center = {
+          x: grid.left + (column + 0.5) * grid.cellSize,
+          y: grid.top + (row + 0.5) * grid.cellSize,
+        };
+        if (!state.claimedCells.has(key) && pointInPolygon(center, polygon)) {
+          state.claimedCells.add(key);
+          captured += 1;
         }
       }
     }
+
+    state.tracesRemaining -= 1;
+    state.isTracing = false;
+    state.trace = [];
+    const territory = updateTerritory();
+    if (territory.claimedTargetCells === state.targetCells.size) {
+      state.mode = "won";
+      state.statusMessage = `Target secured · ${state.territoryPercent}% territory claimed`;
+      updateHud();
+      showOverlay("won");
+      return;
+    }
+
+    if (state.tracesRemaining === 0) {
+      state.mode = "over";
+      state.statusMessage = `Survey complete · target remains ${territory.targetPercent}%`;
+      updateHud();
+      showOverlay("over");
+      return;
+    }
+
+    state.statusMessage = captured
+      ? `${captured} grid cells secured · ${territory.claimedTargetCells}/${state.targetCells.size} target cells`
+      : `No new territory claimed · ${state.tracesRemaining} traces remain`;
+    updateHud();
   }
 
-  function drawParticle(x, y, radius, rotation, color) {
-    context.save();
-    context.translate(x, y);
-    context.rotate(rotation);
-    context.shadowColor = color;
-    context.shadowBlur = 20;
-    context.beginPath();
-    context.ellipse(0, 0, radius * 1.7, radius * 0.72, 0, 0, Math.PI * 2);
-    context.strokeStyle = `${color}aa`;
-    context.lineWidth = 1.4;
-    context.stroke();
-    const glow = context.createRadialGradient(-radius * 0.35, -radius * 0.4, 1, 0, 0, radius);
-    glow.addColorStop(0, "#ffffff");
-    glow.addColorStop(0.28, color);
-    glow.addColorStop(1, `${color}33`);
-    context.fillStyle = glow;
-    context.beginPath();
-    context.arc(0, 0, radius * 0.68, 0, Math.PI * 2);
-    context.fill();
-    context.restore();
+  function beginTrace() {
+    if (state.mode !== "playing" || state.isTracing || !isBoundary(state.cursor)) return;
+    state.isTracing = true;
+    state.trace = [{ ...state.cursor }];
+    state.statusMessage = "Trace active · reach another boundary to claim territory";
+    updateHud();
+  }
+
+  function cancelTrace() {
+    if (!state.isTracing) return;
+    state.isTracing = false;
+    state.trace = [];
+    state.statusMessage = "Trace cancelled · move along the rail and try again";
+    updateHud();
+  }
+
+  function moveCursor(deltaColumn, deltaRow) {
+    if (state.mode !== "playing") return;
+    const next = {
+      column: state.cursor.column + deltaColumn,
+      row: state.cursor.row + deltaRow,
+    };
+    if (
+      next.column < 0 ||
+      next.column > grid.columns ||
+      next.row < 0 ||
+      next.row > grid.rows
+    ) return;
+
+    if (!state.isTracing) {
+      if (!isBoundary(next)) return;
+      state.cursor = next;
+      state.statusMessage = "At the boundary · press Space or Begin trace";
+      updateHud();
+      return;
+    }
+
+    if (state.trace.some((node) => sameNode(node, next))) {
+      state.statusMessage = "Trace cannot cross itself · choose a new grid node";
+      updateHud();
+      return;
+    }
+
+    state.cursor = next;
+    state.trace.push({ ...next });
+    if (isBoundary(next)) {
+      captureTrace();
+      return;
+    }
+
+    state.statusMessage = `Tracing · ${state.trace.length - 1} grid steps`;
+    updateHud();
+  }
+
+  function stepTowardPointer(event) {
+    if (!state.pointerActive || state.mode !== "playing") return;
+    const bounds = canvas.getBoundingClientRect();
+    const scale = Math.min(bounds.width / world.width, bounds.height / world.height);
+    const offsetX = (bounds.width - world.width * scale) / 2;
+    const offsetY = (bounds.height - world.height * scale) / 2;
+    const worldX = (event.clientX - bounds.left - offsetX) / scale;
+    const worldY = (event.clientY - bounds.top - offsetY) / scale;
+    const target = {
+      column: Math.max(0, Math.min(grid.columns, Math.round((worldX - grid.left) / grid.cellSize))),
+      row: Math.max(0, Math.min(grid.rows, Math.round((worldY - grid.top) / grid.cellSize))),
+    };
+    const deltaColumn = target.column - state.cursor.column;
+    const deltaRow = target.row - state.cursor.row;
+    if (!state.isTracing) {
+      if (isBoundary(target)) {
+        state.cursor = target;
+        state.statusMessage = "At the boundary · press Space or Begin trace";
+        updateHud();
+      }
+      return;
+    }
+    if (!deltaColumn && !deltaRow) return;
+    if (Math.abs(deltaColumn) >= Math.abs(deltaRow) && deltaColumn) {
+      moveCursor(Math.sign(deltaColumn), 0);
+    } else {
+      moveCursor(0, Math.sign(deltaRow));
+    }
   }
 
   function drawMachine(x, y, width, height, label, time) {
@@ -211,7 +388,7 @@
     const fluid = context.createLinearGradient(tubeX, fluidY, tubeX + tubeWidth, fluidY);
     fluid.addColorStop(0, "rgba(38, 231, 226, 0.16)");
     fluid.addColorStop(0.5, "rgba(82, 247, 255, 0.65)");
-    fluid.addColorStop(1, "rgba(172, 103, 255, 0.22)");
+    fluid.addColorStop(1, "rgba(65, 145, 255, 0.24)");
     context.save();
     context.beginPath();
     context.roundRect(tubeX + 2, tubeY + 2, tubeWidth - 4, tubeHeight - 4, tubeWidth / 2);
@@ -293,8 +470,8 @@
 
     const rings = [
       { rx: 137, ry: 96, angle: time * 0.16, color: "rgba(98, 231, 255, 0.68)" },
-      { rx: 113, ry: 78, angle: -time * 0.25, color: "rgba(187, 111, 255, 0.62)" },
-      { rx: 88, ry: 61, angle: time * 0.34, color: "rgba(79, 255, 218, 0.58)" },
+      { rx: 113, ry: 78, angle: -time * 0.25, color: "rgba(82, 166, 255, 0.62)" },
+      { rx: 88, ry: 61, angle: time * 0.34, color: "rgba(79, 215, 255, 0.58)" },
     ];
     for (const ring of rings) {
       context.save();
@@ -313,7 +490,7 @@
       const angle = time * 0.7 + (Math.PI * 2 * index) / 6;
       const particleX = Math.cos(angle) * 122;
       const particleY = Math.sin(angle) * 85;
-      context.fillStyle = index % 2 === 0 ? "#70efff" : "#df9cff";
+      context.fillStyle = index % 2 === 0 ? "#70efff" : "#8ab8ff";
       context.shadowColor = context.fillStyle;
       context.shadowBlur = 12;
       context.beginPath();
@@ -332,7 +509,7 @@
     context.restore();
 
     drawLightning(510, 145, 624, 191, time, "#65f4ff");
-    drawLightning(288, 245, 183, 278, time + 1.3, "#c377ff");
+    drawLightning(288, 245, 183, 278, time + 1.3, "#4e9dff");
   }
 
   function drawLabBackdrop(time) {
@@ -340,19 +517,19 @@
     const background = context.createLinearGradient(0, 0, world.width, world.height);
     background.addColorStop(0, "#081c2c");
     background.addColorStop(0.48, "#091324");
-    background.addColorStop(1, "#170f2b");
+    background.addColorStop(1, "#07182b");
     context.fillStyle = background;
     context.fillRect(0, 0, world.width, world.height);
 
     const ambient = context.createRadialGradient(400, 190, 8, 400, 190, 290);
-    ambient.addColorStop(0, "rgba(27, 142, 171, 0.2)");
-    ambient.addColorStop(0.55, "rgba(45, 70, 131, 0.1)");
+    ambient.addColorStop(0, "rgba(24, 126, 201, 0.23)");
+    ambient.addColorStop(0.55, "rgba(31, 83, 157, 0.11)");
     ambient.addColorStop(1, "rgba(4, 12, 24, 0)");
     context.fillStyle = ambient;
     context.fillRect(0, 0, world.width, world.height);
 
     context.save();
-    context.strokeStyle = "rgba(107, 207, 238, 0.055)";
+    context.strokeStyle = "rgba(93, 179, 255, 0.07)";
     context.lineWidth = 1;
     for (let x = 20; x < world.width; x += 40) {
       context.beginPath();
@@ -401,48 +578,149 @@
     }
   }
 
-  function draw(time = state.elapsed) {
-    drawLabBackdrop(time);
+  function drawPlanGrid(time) {
+    const cell = grid.cellSize;
+    const right = grid.left + grid.columns * cell;
+    const bottom = grid.top + grid.rows * cell;
+    const targetStart = grid.columns - levels[state.selectedLevel].targetColumns;
+    const targetX = grid.left + targetStart * cell;
+    const targetWidth = levels[state.selectedLevel].targetColumns * cell;
 
-    for (const star of stars) {
-      drawParticle(star.x, star.y, star.radius, star.rotation, star.color);
+    context.fillStyle = "rgba(3, 14, 29, 0.91)";
+    context.fillRect(grid.left, grid.top, right - grid.left, bottom - grid.top);
+
+    for (let row = 0; row < grid.rows; row += 1) {
+      for (let column = 0; column < grid.columns; column += 1) {
+        const key = `${column},${row}`;
+        const claimed = state.claimedCells.has(key);
+        const target = column >= targetStart;
+        context.fillStyle = claimed
+          ? "rgba(38, 173, 232, 0.78)"
+          : target
+            ? "rgba(18, 106, 167, 0.34)"
+            : "rgba(9, 34, 58, 0.68)";
+        context.fillRect(grid.left + column * cell + 1, grid.top + row * cell + 1, cell - 2, cell - 2);
+      }
     }
 
     context.save();
-    context.shadowColor = "#55efff";
-    context.shadowBlur = 20;
-    context.fillStyle = "#72efff";
     context.beginPath();
-    context.roundRect(
-      player.x - player.width / 2,
-      player.y,
-      player.width,
-      player.height,
-      player.height / 2,
-    );
+    context.rect(targetX, grid.top, targetWidth, bottom - grid.top);
+    context.clip();
+    context.strokeStyle = "rgba(79, 205, 255, 0.12)";
+    context.lineWidth = 1;
+    const stripeOffset = (time * 18) % 24;
+    for (let stripe = targetX - (bottom - grid.top); stripe < targetX + targetWidth; stripe += 24) {
+      context.beginPath();
+      context.moveTo(stripe + stripeOffset, grid.top);
+      context.lineTo(stripe - (bottom - grid.top) + stripeOffset, bottom);
+      context.stroke();
+    }
+    context.restore();
+
+    context.strokeStyle = "rgba(112, 204, 247, 0.28)";
+    context.lineWidth = 1;
+    for (let column = 0; column <= grid.columns; column += 1) {
+      const x = grid.left + column * cell;
+      context.beginPath();
+      context.moveTo(x, grid.top);
+      context.lineTo(x, bottom);
+      context.stroke();
+    }
+    for (let row = 0; row <= grid.rows; row += 1) {
+      const y = grid.top + row * cell;
+      context.beginPath();
+      context.moveTo(grid.left, y);
+      context.lineTo(right, y);
+      context.stroke();
+    }
+
+    context.save();
+    context.strokeStyle = "#60dfff";
+    context.lineWidth = 2;
+    context.shadowColor = "#37aef8";
+    context.shadowBlur = 11;
+    context.strokeRect(targetX + 1, grid.top + 1, targetWidth - 2, bottom - grid.top - 2);
+    context.restore();
+
+    context.fillStyle = "#9ceaff";
+    context.font = "8px 'DM Mono', monospace";
+    context.textAlign = "left";
+    context.fillText(`PLANIMETER GRID  //  ${grid.columns} × ${grid.rows}`, grid.left, grid.top - 13);
+    context.textAlign = "right";
+    context.fillStyle = "#8cdfff";
+    context.fillText(`TARGET TERRITORY  ${Math.round((levels[state.selectedLevel].targetColumns / grid.columns) * 100)}%`, right, grid.top - 13);
+    context.textAlign = "left";
+    context.fillStyle = "#7de4ff";
+    context.fillText("COOL / STABLE  ·  18°C", grid.left, bottom + 15);
+
+    if (!state.isTracing) {
+      const start = nodeToWorld({ column: targetStart, row: 0 });
+      context.save();
+      context.setLineDash([5, 6]);
+      context.strokeStyle = "rgba(98, 221, 255, 0.5)";
+      context.lineWidth = 1.5;
+      context.beginPath();
+      context.moveTo(start.x, start.y);
+      context.lineTo(start.x, bottom);
+      context.stroke();
+      context.restore();
+      context.fillStyle = "#a9f4ff";
+      context.textAlign = "center";
+      context.font = "7px 'DM Mono', monospace";
+      context.fillText("START", start.x, grid.top + 12);
+    }
+
+    if (state.trace.length > 1) {
+      context.save();
+      context.beginPath();
+      state.trace.forEach((node, index) => {
+        const point = nodeToWorld(node);
+        if (index === 0) context.moveTo(point.x, point.y);
+        else context.lineTo(point.x, point.y);
+      });
+      context.strokeStyle = "#81f5ff";
+      context.lineWidth = 3;
+      context.lineJoin = "round";
+      context.shadowColor = "#55dfff";
+      context.shadowBlur = 13;
+      context.stroke();
+      context.restore();
+    }
+
+    const cursor = nodeToWorld(state.cursor);
+    const pulse = 8 + Math.sin(time * 4) * 1.4;
+    context.save();
+    context.strokeStyle = "#c8faff";
+    context.lineWidth = 1.5;
+    context.shadowColor = "#38ccff";
+    context.shadowBlur = 16;
+    context.beginPath();
+    context.arc(cursor.x, cursor.y, pulse, 0, Math.PI * 2);
+    context.stroke();
+    context.fillStyle = "#eaffff";
+    context.beginPath();
+    context.arc(cursor.x, cursor.y, 3, 0, Math.PI * 2);
     context.fill();
     context.restore();
-    context.fillStyle = "rgba(226, 255, 255, 0.94)";
-    context.fillRect(player.x - 16, player.y + 3, 32, 2);
+
+    context.strokeStyle = "rgba(139, 232, 255, 0.48)";
+    context.lineWidth = 2;
+    context.strokeRect(grid.left, grid.top, right - grid.left, bottom - grid.top);
+    context.textAlign = "left";
+  }
+
+  function draw(time = state.elapsed) {
+    drawLabBackdrop(time);
+    drawPlanGrid(time);
   }
 
   function frame(timestamp) {
     const delta = Math.min((timestamp - (state.lastFrame || timestamp)) / 1000, 0.033);
     state.lastFrame = timestamp;
     if (!reduceMotion) state.elapsed += delta;
-    update(delta);
     draw(state.elapsed);
     window.requestAnimationFrame(frame);
-  }
-
-  function movePlayerToPointer(event) {
-    if (!state.pointerActive || state.mode !== "playing") return;
-    const bounds = canvas.getBoundingClientRect();
-    const scale = world.width / bounds.width;
-    player.x = Math.max(
-      player.width / 2,
-      Math.min(world.width - player.width / 2, (event.clientX - bounds.left) * scale),
-    );
   }
 
   function showInstructions() {
@@ -459,6 +737,11 @@
 
   function selectLevel(button) {
     state.selectedLevel = button.dataset.level;
+    const levelNumber = getLevelNumber();
+    menuEyebrow.textContent = `PLANIMETER RIG // LEVEL ${levelNumber}`;
+    menuCopy.textContent = `Trace the marked strip and claim ${getTargetPercent()}% of the isotope grid.`;
+    playButtonLabel.textContent = `Start level ${levelNumber}`;
+    instructionsPlayLabel.textContent = `Start level ${levelNumber}`;
     for (const levelButton of levelButtons) {
       const selected = levelButton === button;
       levelButton.classList.toggle("is-selected", selected);
@@ -473,20 +756,40 @@
       return;
     }
     const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
-    if (["ArrowLeft", "ArrowRight", " "].includes(key)) event.preventDefault();
-    keys.add(key);
+    if (state.mode !== "playing") return;
+    if (key === " " || key === "Spacebar") {
+      event.preventDefault();
+      if (state.isTracing) cancelTrace();
+      else beginTrace();
+      return;
+    }
+    if (key === "Escape") {
+      cancelTrace();
+      return;
+    }
+    const directions = {
+      ArrowLeft: [-1, 0],
+      a: [-1, 0],
+      ArrowRight: [1, 0],
+      d: [1, 0],
+      ArrowUp: [0, -1],
+      w: [0, -1],
+      ArrowDown: [0, 1],
+      s: [0, 1],
+    };
+    const direction = directions[key];
+    if (direction) {
+      event.preventDefault();
+      moveCursor(direction[0], direction[1]);
+    }
   });
-  window.addEventListener("keyup", (event) => {
-    const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
-    keys.delete(key);
-  });
-  window.addEventListener("blur", () => keys.clear());
   canvas.addEventListener("pointerdown", (event) => {
+    if (state.mode !== "playing") return;
     state.pointerActive = true;
     canvas.setPointerCapture(event.pointerId);
-    movePlayerToPointer(event);
+    stepTowardPointer(event);
   });
-  canvas.addEventListener("pointermove", movePlayerToPointer);
+  canvas.addEventListener("pointermove", stepTowardPointer);
   canvas.addEventListener("pointerup", () => {
     state.pointerActive = false;
   });
@@ -495,6 +798,10 @@
   });
   playButton.addEventListener("click", startGame);
   instructionsPlayButton.addEventListener("click", startGame);
+  traceButton.addEventListener("click", () => {
+    if (state.isTracing) cancelTrace();
+    else beginTrace();
+  });
   instructionsButton.addEventListener("click", showInstructions);
   backButton.addEventListener("click", returnToMenu);
   for (const button of levelButtons) {
@@ -503,7 +810,7 @@
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) {
       state.lastFrame = 0;
-      keys.clear();
+      state.pointerActive = false;
     }
   });
 
