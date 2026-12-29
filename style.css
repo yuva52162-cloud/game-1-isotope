@@ -258,9 +258,9 @@ h1 {
   box-shadow: inset 0 0 16px rgba(89, 217, 240, 0.04);
 }
 
-.thermal-readout[data-phase="warming"] {
-  --thermal-accent: #f2ca73;
-  border-color: rgba(242, 202, 115, 0.34);
+.thermal-readout[data-phase="expanding"] {
+  --thermal-accent: #8fe2ff;
+  border-color: rgba(143, 226, 255, 0.38);
 }
 
 .thermal-readout[data-phase="contracting"] {

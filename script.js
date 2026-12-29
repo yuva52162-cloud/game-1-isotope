@@ -56,11 +56,12 @@
   const initialNucleiCount = 16;
   const thermalCycle = {
     duration: 18,
-    coolEnd: 5,
-    warmEnd: 9,
-    contractEnd: 13,
-    warmTemperature: 30,
+    coolEnd: 4,
+    expandEnd: 8,
+    contractEnd: 12,
+    expansionTemperature: 30,
     peakTemperature: 38,
+    expandedScale: 1.08,
     contractedScale: 0.82,
   };
   const levels = {
@@ -198,7 +199,7 @@
     pointerMovedDuringPress: false,
     elapsed: 0,
     thermalElapsed: 0,
-    contractionScale: 1,
+    gridScale: 1,
     temperatureC: 18,
     thermalPhase: "cool",
     thermalPhaseLabel: "COOL / STABLE",
@@ -342,29 +343,30 @@
         explanation: "Cool phase: the grid is stable at full size.",
       };
     }
-    if (time < thermalCycle.warmEnd) {
+    if (time < thermalCycle.expandEnd) {
       const progress = smooth(
-        (time - thermalCycle.coolEnd) / (thermalCycle.warmEnd - thermalCycle.coolEnd),
+        (time - thermalCycle.coolEnd) / (thermalCycle.expandEnd - thermalCycle.coolEnd),
       );
       return {
-        phase: "warming",
-        label: "WARMING",
-        temperature: 18 + (thermalCycle.warmTemperature - 18) * progress,
-        scale: 1,
-        explanation: "Warming phase: temperature rises while the grid stays expanded.",
+        phase: "expanding",
+        label: "EXPANSION",
+        temperature: 18 + (thermalCycle.expansionTemperature - 18) * progress,
+        scale: 1 + (thermalCycle.expandedScale - 1) * progress,
+        explanation: "Expansion phase: the grid opens to 108%; isotope tracks begin to accelerate.",
       };
     }
     if (time < thermalCycle.contractEnd) {
       const progress = smooth(
-        (time - thermalCycle.warmEnd) / (thermalCycle.contractEnd - thermalCycle.warmEnd),
+        (time - thermalCycle.expandEnd) / (thermalCycle.contractEnd - thermalCycle.expandEnd),
       );
       return {
         phase: "contracting",
         label: "CONTRACTING",
-        temperature: thermalCycle.warmTemperature +
-          (thermalCycle.peakTemperature - thermalCycle.warmTemperature) * progress,
-        scale: 1 - (1 - thermalCycle.contractedScale) * progress,
-        explanation: "Contraction phase: the grid narrows to 82%; territory math stays unchanged.",
+        temperature: thermalCycle.expansionTemperature +
+          (thermalCycle.peakTemperature - thermalCycle.expansionTemperature) * progress,
+        scale: thermalCycle.expandedScale -
+          (thermalCycle.expandedScale - thermalCycle.contractedScale) * progress,
+        explanation: "Contraction phase: the grid narrows to 82%; isotope decays accelerate and can block rails.",
       };
     }
     const progress = smooth(
@@ -381,7 +383,7 @@
 
   function updateThermalHud() {
     const reading = getThermalReading(state.thermalElapsed);
-    state.contractionScale = reading.scale;
+    state.gridScale = reading.scale;
     state.temperatureC = reading.temperature;
     state.thermalPhase = reading.phase;
     state.thermalPhaseLabel = reading.label;
@@ -801,6 +803,9 @@
   function updateDecayHazards(delta) {
     if (state.mode !== "playing") return;
     const profile = decayProfiles[state.selectedLevel];
+    const phaseSpeed = state.thermalPhase === "contracting"
+      ? 1.5
+      : state.thermalPhase === "expanding" ? 1.15 : 1;
     let hudChanged = false;
 
     state.hazardElapsed += delta;
@@ -818,12 +823,13 @@
         particle.moveElapsed += delta;
         particle.progress = reduceMotion
           ? 1
-          : Math.min(1, particle.moveElapsed / profile.moveDuration);
+          : Math.min(1, particle.moveElapsed / (profile.moveDuration / phaseSpeed));
         if (particle.progress >= 1) {
           particle.column = particle.to.column;
           particle.row = particle.to.row;
           particle.phase = "warning";
-          particle.timer = profile.warningDuration;
+          particle.timer = profile.warningDuration /
+            (state.thermalPhase === "contracting" ? 1.2 : 1);
         }
       } else if (particle.phase === "warning") {
         particle.timer -= delta;
@@ -1170,8 +1176,8 @@
     const worldY = (event.clientY - bounds.top - offsetY) / scale;
     const centerX = grid.left + (grid.columns * grid.cellSize) / 2;
     const centerY = grid.top + (grid.rows * grid.cellSize) / 2;
-    const gridX = centerX + (worldX - centerX) / state.contractionScale;
-    const gridY = centerY + (worldY - centerY) / state.contractionScale;
+    const gridX = centerX + (worldX - centerX) / state.gridScale;
+    const gridY = centerY + (worldY - centerY) / state.gridScale;
     const target = {
       column: Math.max(0, Math.min(grid.columns, Math.round((gridX - grid.left) / grid.cellSize))),
       row: Math.max(0, Math.min(grid.rows, Math.round((gridY - grid.top) / grid.cellSize))),
@@ -1785,6 +1791,58 @@
     context.restore();
   }
 
+  function drawThermalField(time, palette) {
+    if (state.thermalPhase !== "expanding" && state.thermalPhase !== "contracting") return;
+    const cycleTime = state.thermalElapsed % thermalCycle.duration;
+    const expanding = state.thermalPhase === "expanding";
+    const phaseStart = expanding ? thermalCycle.coolEnd : thermalCycle.expandEnd;
+    const phaseEnd = expanding ? thermalCycle.expandEnd : thermalCycle.contractEnd;
+    const progress = Math.max(0, Math.min(1, (cycleTime - phaseStart) / (phaseEnd - phaseStart)));
+    const right = grid.left + grid.columns * grid.cellSize;
+    const bottom = grid.top + grid.rows * grid.cellSize;
+    const centerX = (grid.left + right) / 2;
+    const centerY = (grid.top + bottom) / 2;
+
+    context.save();
+    context.beginPath();
+    context.rect(grid.left, grid.top, right - grid.left, bottom - grid.top);
+    context.clip();
+    context.strokeStyle = palette.temperature;
+    context.shadowColor = palette.temperature;
+    context.shadowBlur = expanding ? 12 : 8;
+    context.lineWidth = expanding ? 1.4 : 1;
+
+    if (expanding) {
+      const maxRadius = Math.hypot(right - grid.left, bottom - grid.top) / 2;
+      context.globalAlpha = 0.2 + (1 - progress) * 0.55;
+      context.setLineDash([7, 9]);
+      context.lineDashOffset = -time * 18;
+      context.beginPath();
+      context.arc(centerX, centerY, Math.max(5, maxRadius * progress), 0, Math.PI * 2);
+      context.stroke();
+      context.globalAlpha *= 0.55;
+      context.beginPath();
+      context.arc(centerX, centerY, Math.max(3, maxRadius * progress * 0.68), 0, Math.PI * 2);
+      context.stroke();
+    } else {
+      context.setLineDash([]);
+      for (let band = 0; band < 3; band += 1) {
+        const scanY = grid.top + ((progress * (bottom - grid.top + 84) + band * 68) % (bottom - grid.top + 84)) - 42;
+        context.globalAlpha = 0.24 + Math.sin(time * 10 + band) * 0.12;
+        context.beginPath();
+        for (let step = 0; step <= 24; step += 1) {
+          const x = grid.left + ((right - grid.left) * step) / 24;
+          const y = scanY + Math.sin(step * 0.58 + time * 8 + band) * 3;
+          if (step === 0) context.moveTo(x, y);
+          else context.lineTo(x, y);
+        }
+        context.stroke();
+      }
+    }
+
+    context.restore();
+  }
+
   function drawDecayHazards(time, palette) {
     const isotopeColor = state.selectedLevel === "containment"
       ? "#d8a0ff"
@@ -1934,7 +1992,9 @@
           targetGlow: "#37aef8",
           label: "#9ceaff",
           targetLabel: "#8cdfff",
-          temperature: state.thermalPhase === "contracting" ? "#ffae91" : "#7de4ff",
+          temperature: state.thermalPhase === "contracting"
+            ? "#ffae91"
+            : state.thermalPhase === "expanding" ? "#c1f7ff" : "#7de4ff",
           startLine: "rgba(98, 221, 255, 0.5)",
           startLabel: "#a9f4ff",
           traceGlow: "rgba(54, 220, 255, 0.45)",
@@ -1955,7 +2015,7 @@
     const centerY = grid.top + (grid.rows * grid.cellSize) / 2;
     context.save();
     context.translate(centerX, centerY);
-    context.scale(state.contractionScale, state.contractionScale);
+    context.scale(state.gridScale, state.gridScale);
     context.translate(-centerX, -centerY);
 
     const cell = grid.cellSize;
@@ -2009,6 +2069,8 @@
       context.lineTo(right, y);
       context.stroke();
     }
+
+    drawThermalField(time, palette);
 
     context.save();
     context.beginPath();
