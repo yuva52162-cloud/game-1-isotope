@@ -239,16 +239,6 @@
     return route;
   }
 
-  function polygonArea(points) {
-    let area = 0;
-    for (let index = 0; index < points.length; index += 1) {
-      const current = points[index];
-      const next = points[(index + 1) % points.length];
-      area += current.x * next.y - next.x * current.y;
-    }
-    return Math.abs(area) / 2;
-  }
-
   function pointInPolygon(point, polygon) {
     let inside = false;
     for (let index = 0, previous = polygon.length - 1; index < polygon.length; previous = index, index += 1) {
@@ -263,6 +253,20 @@
       if (crossesEdge) inside = !inside;
     }
     return inside;
+  }
+
+  function enclosedCellKeys(polygon) {
+    const cells = [];
+    for (let row = 0; row < grid.rows; row += 1) {
+      for (let column = 0; column < grid.columns; column += 1) {
+        const center = {
+          x: grid.left + (column + 0.5) * grid.cellSize,
+          y: grid.top + (row + 0.5) * grid.cellSize,
+        };
+        if (pointInPolygon(center, polygon)) cells.push(`${column},${row}`);
+      }
+    }
+    return cells;
   }
 
   function updateTerritory() {
@@ -282,25 +286,15 @@
       ...state.trace.map(nodeToWorld),
       ...route.slice(1).map(nodeToWorld),
     ];
-    const forwardPolygon = makePolygon(forwardRoute);
-    const backwardPolygon = makePolygon(backwardRoute);
-    const polygon =
-      polygonArea(forwardPolygon) <= polygonArea(backwardPolygon)
-        ? forwardPolygon
-        : backwardPolygon;
+    const forwardCells = enclosedCellKeys(makePolygon(forwardRoute));
+    const backwardCells = enclosedCellKeys(makePolygon(backwardRoute));
+    const enclosedCells = forwardCells.length <= backwardCells.length ? forwardCells : backwardCells;
     let captured = 0;
 
-    for (let row = 0; row < grid.rows; row += 1) {
-      for (let column = 0; column < grid.columns; column += 1) {
-        const key = `${column},${row}`;
-        const center = {
-          x: grid.left + (column + 0.5) * grid.cellSize,
-          y: grid.top + (row + 0.5) * grid.cellSize,
-        };
-        if (!state.claimedCells.has(key) && pointInPolygon(center, polygon)) {
-          state.claimedCells.add(key);
-          captured += 1;
-        }
+    for (const key of enclosedCells) {
+      if (!state.claimedCells.has(key)) {
+        state.claimedCells.add(key);
+        captured += 1;
       }
     }
 
@@ -752,25 +746,46 @@
       context.fillText("START", start.x, grid.top + 12);
     }
 
-    if (state.trace.length > 1) {
+    const cursor = nodeToWorld(state.visualCursor);
+    const pulse = 8 + Math.sin(time * 4) * 1.4;
+    if (state.isTracing && state.trace.length) {
+      const tracePoints = state.trace.slice(0, -1).map(nodeToWorld);
+      tracePoints.push(cursor);
+
       context.save();
       context.beginPath();
-      state.trace.forEach((node, index) => {
-        const point = nodeToWorld(node);
+      tracePoints.forEach((point, index) => {
         if (index === 0) context.moveTo(point.x, point.y);
         else context.lineTo(point.x, point.y);
       });
-      context.strokeStyle = "#81f5ff";
-      context.lineWidth = 3;
+      context.lineCap = "round";
       context.lineJoin = "round";
-      context.shadowColor = "#55dfff";
-      context.shadowBlur = 13;
+      context.strokeStyle = "rgba(54, 220, 255, 0.45)";
+      context.lineWidth = 10;
+      context.shadowColor = "#40dcff";
+      context.shadowBlur = 22;
+      context.stroke();
+      context.strokeStyle = "#48ddff";
+      context.lineWidth = 4;
+      context.shadowBlur = 12;
+      context.stroke();
+      context.strokeStyle = "#efffff";
+      context.lineWidth = 1.4;
+      context.shadowColor = "#b9f8ff";
+      context.shadowBlur = 7;
+      context.stroke();
+
+      const start = tracePoints[0];
+      context.beginPath();
+      context.arc(start.x, start.y, 6 + Math.sin(time * 5) * 1.2, 0, Math.PI * 2);
+      context.strokeStyle = "#bafaff";
+      context.lineWidth = 1.5;
+      context.shadowColor = "#40dcff";
+      context.shadowBlur = 16;
       context.stroke();
       context.restore();
     }
 
-    const cursor = nodeToWorld(state.visualCursor);
-    const pulse = 8 + Math.sin(time * 4) * 1.4;
     context.save();
     context.strokeStyle = "#c8faff";
     context.lineWidth = 1.5;
