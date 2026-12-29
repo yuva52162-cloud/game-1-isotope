@@ -27,6 +27,9 @@
   const instructionsPlayButton = document.querySelector("#instructions-play-button");
   const backButton = document.querySelector("#back-button");
   const levelButtons = document.querySelectorAll("[data-level]");
+  const tutorialObjectives = document.querySelector("#tutorial-objectives");
+  const tutorialObjectiveItems = tutorialObjectives.querySelectorAll("[data-tutorial-step]");
+  const tutorialTerritoryDetail = document.querySelector("#tutorial-territory-detail");
   const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   const world = { width: 800, height: 450 };
@@ -97,6 +100,7 @@
     thermalPhase: "cool",
     thermalPhaseLabel: "COOL / STABLE",
     wheelRotation: 0,
+    tutorialStep: 0,
     selectedLevel: "calibration",
     cursor: { column: 11, row: 0 },
     visualCursor: { column: 11, row: 0 },
@@ -141,6 +145,32 @@
     objectiveStatus.textContent = state.statusMessage;
     traceButton.textContent = state.isTracing ? "Cancel trace" : "Begin trace";
     traceButton.disabled = state.mode !== "playing";
+    updateTutorial(remainingTargetCells);
+  }
+
+  function updateTutorial(remainingTargetCells) {
+    const enabled =
+      state.selectedLevel === "calibration" &&
+      state.mode !== "ready" &&
+      state.tutorialStep >= 0;
+    tutorialObjectives.hidden = !enabled;
+    if (!enabled) return;
+
+    tutorialObjectiveItems.forEach((item, index) => {
+      const completed = state.tutorialStep >= 3 || index < state.tutorialStep;
+      item.classList.toggle("is-active", state.tutorialStep === index);
+      item.classList.toggle("is-complete", completed);
+      if (state.tutorialStep === index) item.setAttribute("aria-current", "step");
+      else item.removeAttribute("aria-current");
+    });
+
+    if (state.tutorialStep >= 3) {
+      tutorialTerritoryDetail.textContent = "All target cells secured";
+    } else if (state.tutorialStep >= 2) {
+      tutorialTerritoryDetail.textContent = `${remainingTargetCells} target cells left to claim`;
+    } else {
+      tutorialTerritoryDetail.textContent = `Secure all ${levels.calibration.targetColumns * grid.rows} target cells`;
+    }
   }
 
   function getThermalReading(elapsed) {
@@ -215,8 +245,19 @@
     return Math.round((levels[levelKey].targetColumns / grid.columns) * 100);
   }
 
+  function getLevelDescription(levelKey = state.selectedLevel) {
+    const targetPercent = getTargetPercent(levelKey);
+    return levelKey === "calibration"
+      ? `Three field objectives teach alignment, boundary tracing, and securing ${targetPercent}% territory.`
+      : `Trace the marked strip and claim ${targetPercent}% of the isotope grid.`;
+  }
+
   function getLevelNumber(levelKey = state.selectedLevel) {
     return String(levelKeys.indexOf(levelKey) + 1).padStart(2, "0");
+  }
+
+  function getStartMarker(levelKey = state.selectedLevel) {
+    return { column: grid.columns - levels[levelKey].targetColumns, row: 0 };
   }
 
   function showOverlay(kind) {
@@ -224,7 +265,9 @@
     instructionsScreen.hidden = true;
     if (kind === "won") {
       menuEyebrow.textContent = "TARGET TERRITORY SECURED";
-      menuCopy.textContent = `Excellent survey. You claimed ${state.territoryPercent}% of the isotope grid. Level ${getLevelNumber()} is complete.`;
+      menuCopy.textContent = state.selectedLevel === "calibration"
+        ? `Training complete. You aligned the planimeter, traced a boundary, and claimed ${state.territoryPercent}% territory.`
+        : `Excellent survey. You claimed ${state.territoryPercent}% of the isotope grid. Level ${getLevelNumber()} is complete.`;
       playButtonLabel.textContent = "Survey again";
     } else if (kind === "over") {
       menuEyebrow.textContent = "TRACE LIMIT REACHED";
@@ -233,7 +276,7 @@
     } else {
       const levelNumber = getLevelNumber();
       menuEyebrow.textContent = `PLANIMETER RIG // LEVEL ${levelNumber}`;
-      menuCopy.textContent = `Trace the marked strip and claim ${getTargetPercent()}% of the isotope grid.`;
+      menuCopy.textContent = getLevelDescription();
       playButtonLabel.textContent = `Start level ${levelNumber}`;
     }
     overlay.classList.remove("is-hidden");
@@ -250,10 +293,11 @@
     state.territoryPercent = 0;
     state.isTracing = false;
     state.trace = [];
-    state.cursor = {
-      column: grid.columns - levels[state.selectedLevel].targetColumns,
-      row: 0,
-    };
+    const targetStartColumn = grid.columns - levels[state.selectedLevel].targetColumns;
+    state.tutorialStep = state.selectedLevel === "calibration" ? 0 : -1;
+    state.cursor = state.selectedLevel === "calibration"
+      ? { column: 0, row: grid.rows }
+      : { column: targetStartColumn, row: 0 };
     state.visualCursor = { ...state.cursor };
     state.moveTimer = 0;
     state.lastDirection = null;
@@ -262,11 +306,13 @@
     state.pointerMovedDuringPress = false;
     heldKeys.clear();
     for (let row = 0; row < grid.rows; row += 1) {
-      for (let column = state.cursor.column; column < grid.columns; column += 1) {
+      for (let column = targetStartColumn; column < grid.columns; column += 1) {
         state.targetCells.add(`${column},${row}`);
       }
     }
-    state.statusMessage = `Target ${Math.round((state.targetCells.size / (grid.columns * grid.rows)) * 100)}% · press Space or Begin trace`;
+    state.statusMessage = state.selectedLevel === "calibration"
+      ? "Tutorial 1/3 · align the planimeter with the glowing start node"
+      : `Target ${Math.round((state.targetCells.size / (grid.columns * grid.rows)) * 100)}% · press Space or Begin trace`;
     updateHud();
     updateThermalHud();
     overlay.classList.add("is-hidden");
@@ -482,7 +528,10 @@
     const territory = updateTerritory();
     if (territory.claimedTargetCells === state.targetCells.size) {
       state.mode = "won";
-      state.statusMessage = `Target secured · ${state.territoryPercent}% territory claimed`;
+      if (state.selectedLevel === "calibration") state.tutorialStep = 3;
+      state.statusMessage = state.selectedLevel === "calibration"
+        ? `Tutorial complete · ${state.territoryPercent}% territory claimed`
+        : `Target secured · ${state.territoryPercent}% territory claimed`;
       updateHud();
       showOverlay("won");
       return;
@@ -490,23 +539,41 @@
 
     if (state.tracesRemaining === 0) {
       state.mode = "over";
+      if (state.selectedLevel === "calibration" && state.tutorialStep < 2) {
+        state.tutorialStep = 2;
+      }
       state.statusMessage = `Survey complete · target remains ${territory.targetPercent}%`;
       updateHud();
       showOverlay("over");
       return;
     }
 
-    state.statusMessage = captured
-      ? `${captured} grid cells secured · ${territory.claimedTargetCells}/${state.targetCells.size} target cells`
-      : `No new territory claimed · ${state.tracesRemaining} traces remain`;
+    if (state.selectedLevel === "calibration") {
+      state.tutorialStep = Math.max(state.tutorialStep, 2);
+      const remaining = state.targetCells.size - territory.claimedTargetCells;
+      state.statusMessage = `Tutorial 3/3 · ${territory.claimedTargetCells}/${state.targetCells.size} target cells secured · ${remaining} left`;
+    } else {
+      state.statusMessage = captured
+        ? `${captured} grid cells secured · ${territory.claimedTargetCells}/${state.targetCells.size} target cells`
+        : `No new territory claimed · ${state.tracesRemaining} traces remain`;
+    }
     updateHud();
   }
 
   function beginTrace() {
     if (state.mode !== "playing" || state.isTracing || !isBoundary(state.cursor)) return;
+    if (state.selectedLevel === "calibration" && !sameNode(state.cursor, getStartMarker())) {
+      state.statusMessage = "Tutorial · return to the glowing start node before tracing";
+      updateHud();
+      return;
+    }
     state.isTracing = true;
     state.trace = [{ ...state.cursor }];
-    state.statusMessage = "Trace active · connect to another boundary to claim territory";
+    state.statusMessage = state.selectedLevel === "calibration"
+      ? state.tutorialStep === 1
+        ? "Tutorial 2/3 · trace from START and connect to another boundary"
+        : `Tutorial 3/3 · trace the remaining ${state.targetCells.size - updateTerritory().claimedTargetCells} target cells`
+      : "Trace active · connect to another boundary to claim territory";
     updateHud();
   }
 
@@ -537,9 +604,18 @@
 
     if (!state.isTracing) {
       state.cursor = next;
-      state.statusMessage = isBoundary(next)
-        ? "At the boundary · press Space or Begin trace"
-        : "Planimeter positioned · move to a boundary to begin";
+      if (state.selectedLevel === "calibration" && state.tutorialStep === 0) {
+        if (sameNode(next, getStartMarker())) {
+          state.tutorialStep = 1;
+          state.statusMessage = "Tutorial 1/3 complete · alignment set. Begin your boundary trace.";
+        } else {
+          state.statusMessage = "Tutorial 1/3 · align the planimeter with the glowing start node";
+        }
+      } else {
+        state.statusMessage = isBoundary(next)
+          ? "At the boundary · press Space or Begin trace"
+          : "Planimeter positioned · move to a boundary to begin";
+      }
       updateHud();
       return true;
     }
@@ -1115,7 +1191,7 @@
     state.selectedLevel = button.dataset.level;
     const levelNumber = getLevelNumber();
     menuEyebrow.textContent = `PLANIMETER RIG // LEVEL ${levelNumber}`;
-    menuCopy.textContent = `Trace the marked strip and claim ${getTargetPercent()}% of the isotope grid.`;
+    menuCopy.textContent = getLevelDescription();
     playButtonLabel.textContent = `Start level ${levelNumber}`;
     instructionsPlayLabel.textContent = `Start level ${levelNumber}`;
     for (const levelButton of levelButtons) {
