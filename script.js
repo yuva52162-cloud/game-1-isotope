@@ -139,6 +139,32 @@
     alpha: Math.random() * 0.6 + 0.15,
   }));
   const isotopeColors = ["#70efff", "#83aaff", "#a4ffe2", "#ffd08b"];
+  const decayProfiles = {
+    calibration: {
+      particles: 1,
+      firstBlockDelay: 16,
+      moveDuration: 1.2,
+      warningDuration: 1.1,
+      blockDuration: 6,
+      maxBlockedNodes: 1,
+    },
+    containment: {
+      particles: 2,
+      firstBlockDelay: 6,
+      moveDuration: 0.85,
+      warningDuration: 0.9,
+      blockDuration: 8,
+      maxBlockedNodes: 3,
+    },
+    critical: {
+      particles: 3,
+      firstBlockDelay: 4,
+      moveDuration: 0.7,
+      warningDuration: 0.75,
+      blockDuration: 9,
+      maxBlockedNodes: 5,
+    },
+  };
   const isotopeParticles = Array.from({ length: 22 }, () => ({
     x: Math.random() * world.width,
     y: Math.random() * world.height,
@@ -180,6 +206,9 @@
     claimedCells: new Set(),
     targetCells: new Set(),
     blockedNodes: new Set(),
+    dynamicHazards: new Map(),
+    decayIsotopes: [],
+    hazardElapsed: 0,
     territoryPercent: 0,
     statusMessage: "Level 01 target: claim the highlighted territory",
   };
@@ -448,8 +477,8 @@
       state.selectedLevel === "calibration"
         ? "Isotope laboratory territory grid. Trace the highlighted target strip from the glowing boundary."
         : state.selectedLevel === "containment"
-          ? "Containment grid with three irregular target territories and five blocked rail nodes."
-          : "Critical grid with four target territories and sixteen blocked reactor nodes.",
+            ? "Containment grid with three irregular target territories, blocked rail nodes, and moving isotope decay hazards."
+            : "Critical grid with four target territories, blocked reactor nodes, and moving isotope decay hazards.",
     );
     state.thermalElapsed = 0;
     state.tracesRemaining = levels[state.selectedLevel].traces;
@@ -466,6 +495,7 @@
       ? { column: 0, row: grid.rows }
       : getStartMarker();
     state.visualCursor = { ...state.cursor };
+    resetDecayIsotopes();
     state.moveTimer = 0;
     state.moveHoldTime = 0;
     state.activeMoveDirection = null;
@@ -526,6 +556,7 @@
         state.moveHoldTime = 0;
         state.activeMoveDirection = null;
       }
+      updateDecayHazards(delta);
     }
 
     updateThermalHud();
@@ -553,6 +584,160 @@
       });
     }
     if (decaySparks.length > 80) decaySparks.splice(0, decaySparks.length - 80);
+  }
+
+  function isDecayNodeOpen(node, particle) {
+    if (
+      node.column < 1 ||
+      node.column >= grid.columns ||
+      node.row < 1 ||
+      node.row >= grid.rows ||
+      state.blockedNodes.has(`${node.column},${node.row}`) ||
+      sameNode(node, state.cursor) ||
+      state.trace.some((traceNode) => sameNode(traceNode, node))
+    ) return false;
+
+    return state.decayIsotopes.every((other) =>
+      other === particle ||
+      (!sameNode(node, other) && !(other.phase === "moving" && sameNode(node, other.to))),
+    );
+  }
+
+  function setNextDecayNode(particle) {
+    const directions = [
+      { column: 1, row: 0 },
+      { column: 0, row: 1 },
+      { column: -1, row: 0 },
+      { column: 0, row: -1 },
+    ];
+    const candidates = directions
+      .map((direction) => ({
+        column: particle.column + direction.column,
+        row: particle.row + direction.row,
+      }))
+      .filter((node) => isDecayNodeOpen(node, particle));
+    const forwardCandidates = candidates.filter((node) =>
+      !particle.previousNode || !sameNode(node, particle.previousNode),
+    );
+    const options = forwardCandidates.length ? forwardCandidates : candidates;
+
+    if (!options.length) {
+      particle.phase = "waiting";
+      particle.timer = 0.8;
+      return;
+    }
+
+    const next = options[Math.floor(Math.random() * options.length)];
+    particle.previousNode = { column: particle.column, row: particle.row };
+    particle.from = { column: particle.column, row: particle.row };
+    particle.to = next;
+    particle.moveElapsed = 0;
+    particle.progress = 0;
+    particle.phase = "moving";
+  }
+
+  function resetDecayIsotopes() {
+    state.dynamicHazards = new Map();
+    state.decayIsotopes = [];
+    state.hazardElapsed = 0;
+    const spawnNodes = [
+      { column: 2, row: 2 },
+      { column: 16, row: 8 },
+      { column: 3, row: 8 },
+      { column: 15, row: 2 },
+      { column: 10, row: 5 },
+    ];
+    const profile = decayProfiles[state.selectedLevel];
+
+    for (const spawnNode of spawnNodes) {
+      if (state.decayIsotopes.length >= profile.particles) break;
+      if (!isDecayNodeOpen(spawnNode, null)) continue;
+      state.decayIsotopes.push({
+        ...spawnNode,
+        index: state.decayIsotopes.length,
+        phase: "waiting",
+        timer: 0,
+        from: { ...spawnNode },
+        to: { ...spawnNode },
+        progress: 0,
+        moveElapsed: 0,
+        previousNode: null,
+        trail: [],
+      });
+    }
+
+    for (const particle of state.decayIsotopes) setNextDecayNode(particle);
+  }
+
+  function updateDecayHazards(delta) {
+    if (state.mode !== "playing") return;
+    const profile = decayProfiles[state.selectedLevel];
+    let hudChanged = false;
+
+    state.hazardElapsed += delta;
+    for (const [key, hazard] of state.dynamicHazards) {
+      hazard.remaining -= delta;
+      if (hazard.remaining <= 0) {
+        state.dynamicHazards.delete(key);
+        state.blockedNodes.delete(key);
+        hudChanged = true;
+      }
+    }
+
+    for (const particle of state.decayIsotopes) {
+      if (particle.phase === "moving") {
+        particle.moveElapsed += delta;
+        particle.progress = reduceMotion
+          ? 1
+          : Math.min(1, particle.moveElapsed / profile.moveDuration);
+        if (particle.progress >= 1) {
+          particle.column = particle.to.column;
+          particle.row = particle.to.row;
+          particle.phase = "warning";
+          particle.timer = profile.warningDuration;
+        }
+      } else if (particle.phase === "warning") {
+        particle.timer -= delta;
+        if (particle.timer <= 0) {
+          const node = { column: particle.column, row: particle.row };
+          const key = `${node.column},${node.row}`;
+          if (
+            state.hazardElapsed >= profile.firstBlockDelay &&
+            state.dynamicHazards.size < profile.maxBlockedNodes &&
+            isDecayNodeOpen(node, particle)
+          ) {
+            state.dynamicHazards.set(key, {
+              column: node.column,
+              row: node.row,
+              duration: profile.blockDuration,
+              remaining: profile.blockDuration,
+            });
+            state.blockedNodes.add(key);
+            state.statusMessage =
+              `Isotope decay blocked node ${node.column},${node.row} · route around it or wait for clearance`;
+            hudChanged = true;
+          }
+          setNextDecayNode(particle);
+        }
+      } else {
+        particle.timer -= delta;
+        if (particle.timer <= 0) setNextDecayNode(particle);
+      }
+
+      const position = particle.phase === "moving"
+        ? {
+            column: particle.from.column + (particle.to.column - particle.from.column) * particle.progress,
+            row: particle.from.row + (particle.to.row - particle.from.row) * particle.progress,
+          }
+        : particle;
+      particle.trail.push({
+        x: grid.left + position.column * grid.cellSize,
+        y: grid.top + position.row * grid.cellSize,
+      });
+      if (particle.trail.length > 9) particle.trail.shift();
+    }
+
+    if (hudChanged) updateHud();
   }
 
   function updateVisualEffects(delta) {
@@ -797,7 +982,9 @@
       next.row > grid.rows
     ) return false;
     if (state.blockedNodes.has(`${next.column},${next.row}`)) {
-      state.statusMessage = "Blocked rail node · route around the reactor hazard";
+      state.statusMessage = state.dynamicHazards.has(`${next.column},${next.row}`)
+        ? "Isotope decay blocks this rail node · route around it or wait for clearance"
+        : "Blocked rail node · route around the reactor hazard";
       updateHud();
       return false;
     }
@@ -1469,6 +1656,89 @@
     context.restore();
   }
 
+  function drawDecayHazards(time, palette) {
+    const isotopeColor = state.selectedLevel === "containment"
+      ? "#d8a0ff"
+      : state.selectedLevel === "critical"
+        ? "#ff9b79"
+        : "#78f0ff";
+
+    for (const hazard of state.dynamicHazards.values()) {
+      const position = nodeToWorld(hazard);
+      const remaining = hazard.remaining / hazard.duration;
+      context.save();
+      context.translate(position.x, position.y);
+      context.globalAlpha = 0.62 + Math.sin(time * 7 + hazard.column) * 0.16;
+      context.strokeStyle = palette.obstacle;
+      context.lineWidth = 1.4;
+      context.shadowColor = palette.obstacleGlow;
+      context.shadowBlur = 12;
+      context.beginPath();
+      context.arc(0, 0, 9 + Math.sin(time * 5 + hazard.row) * 1.2, 0, Math.PI * 2);
+      context.stroke();
+      context.beginPath();
+      context.arc(0, 0, 12, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * remaining);
+      context.stroke();
+      context.fillStyle = palette.obstacleFill;
+      context.beginPath();
+      context.arc(0, 0, 5, 0, Math.PI * 2);
+      context.fill();
+      context.beginPath();
+      context.moveTo(-2, -2);
+      context.lineTo(2, 2);
+      context.moveTo(2, -2);
+      context.lineTo(-2, 2);
+      context.stroke();
+      context.restore();
+    }
+
+    for (const particle of state.decayIsotopes) {
+      const position = particle.phase === "moving"
+        ? {
+            column: particle.from.column + (particle.to.column - particle.from.column) * particle.progress,
+            row: particle.from.row + (particle.to.row - particle.from.row) * particle.progress,
+          }
+        : particle;
+      const point = nodeToWorld(position);
+      const warning = particle.phase === "warning";
+      const pulse = 1 + Math.sin(time * (warning ? 12 : 5) + particle.index) * (warning ? 0.28 : 0.12);
+      context.save();
+      context.lineCap = "round";
+      context.shadowColor = isotopeColor;
+      context.shadowBlur = warning ? 18 : 12;
+      context.strokeStyle = isotopeColor;
+      for (let index = 1; index < particle.trail.length; index += 1) {
+        const from = particle.trail[index - 1];
+        const to = particle.trail[index];
+        context.globalAlpha = (index / particle.trail.length) * 0.34;
+        context.lineWidth = 1.2;
+        context.beginPath();
+        context.moveTo(from.x, from.y);
+        context.lineTo(to.x, to.y);
+        context.stroke();
+      }
+
+      context.translate(point.x, point.y);
+      context.rotate(time * 1.8 + particle.index);
+      context.globalAlpha = 0.88;
+      context.lineWidth = 1;
+      context.beginPath();
+      context.ellipse(0, 0, 7 * pulse, 3 * pulse, 0, 0, Math.PI * 2);
+      context.stroke();
+      context.fillStyle = isotopeColor;
+      context.beginPath();
+      context.arc(0, 0, warning ? 2.8 * pulse : 2.2 * pulse, 0, Math.PI * 2);
+      context.fill();
+      if (warning) {
+        context.globalAlpha = 0.46;
+        context.beginPath();
+        context.arc(0, 0, 11 * pulse, 0, Math.PI * 2);
+        context.stroke();
+      }
+      context.restore();
+    }
+  }
+
   function drawPlanGrid(time) {
     const containmentTheme = state.selectedLevel === "containment";
     const criticalTheme = state.selectedLevel === "critical";
@@ -1672,6 +1942,8 @@
       context.restore();
     }
 
+    drawDecayHazards(time, palette);
+
     if (targetGroups.length > 1) {
       targetGroups.forEach((group, index) => {
         const center = group.reduce((position, key) => {
@@ -1716,9 +1988,9 @@
     context.fillStyle = palette.temperature;
     context.fillText(`${state.thermalPhaseLabel}  ·  ${Math.round(state.temperatureC)}°C`, grid.left, bottom + 15);
     context.textAlign = "right";
-    context.fillStyle = obstacles.length ? palette.obstacle : palette.targetLabel;
+    context.fillStyle = state.blockedNodes.size ? palette.obstacle : palette.targetLabel;
     context.fillText(
-      obstacles.length ? `BLOCKED NODES  ${obstacles.length}` : "RAILS CLEAR",
+      state.blockedNodes.size ? `BLOCKED NODES  ${state.blockedNodes.size}` : "RAILS CLEAR",
       right,
       bottom + 15,
     );
