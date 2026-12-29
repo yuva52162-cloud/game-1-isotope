@@ -35,6 +35,17 @@
     critical: "CRITICAL MASS",
   };
   const levelKeys = Object.keys(levels);
+  const keyDirections = {
+    ArrowLeft: [-1, 0],
+    a: [-1, 0],
+    ArrowRight: [1, 0],
+    d: [1, 0],
+    ArrowUp: [0, -1],
+    w: [0, -1],
+    ArrowDown: [0, 1],
+    s: [0, 1],
+  };
+  const heldKeys = new Set();
   const backgroundStars = Array.from({ length: 75 }, () => ({
     x: Math.random() * world.width,
     y: Math.random() * world.height,
@@ -44,10 +55,15 @@
   const state = {
     mode: "ready",
     lastFrame: 0,
+    moveTimer: 0,
+    lastDirection: null,
+    wheelRemainder: 0,
     pointerActive: false,
+    pointerMovedDuringPress: false,
     elapsed: 0,
     selectedLevel: "calibration",
     cursor: { column: 11, row: 0 },
+    visualCursor: { column: 11, row: 0 },
     trace: [],
     isTracing: false,
     tracesRemaining: levels.calibration.traces,
@@ -126,6 +142,13 @@
       column: grid.columns - levels[state.selectedLevel].targetColumns,
       row: 0,
     };
+    state.visualCursor = { ...state.cursor };
+    state.moveTimer = 0;
+    state.lastDirection = null;
+    state.wheelRemainder = 0;
+    state.pointerActive = false;
+    state.pointerMovedDuringPress = false;
+    heldKeys.clear();
     for (let row = 0; row < grid.rows; row += 1) {
       for (let column = state.cursor.column; column < grid.columns; column += 1) {
         state.targetCells.add(`${column},${row}`);
@@ -134,6 +157,37 @@
     state.statusMessage = `Target ${Math.round((state.targetCells.size / (grid.columns * grid.rows)) * 100)}% · press Space or Begin trace`;
     updateHud();
     overlay.classList.add("is-hidden");
+  }
+
+  function update(delta) {
+    if (state.mode === "playing") {
+      const horizontal =
+        Number(heldKeys.has("ArrowRight") || heldKeys.has("d")) -
+        Number(heldKeys.has("ArrowLeft") || heldKeys.has("a"));
+      const vertical =
+        Number(heldKeys.has("ArrowDown") || heldKeys.has("s")) -
+        Number(heldKeys.has("ArrowUp") || heldKeys.has("w"));
+      const preferred = state.lastDirection;
+      let direction = null;
+      if (preferred && preferred[0] && horizontal) direction = [horizontal, 0];
+      else if (preferred && preferred[1] && vertical) direction = [0, vertical];
+      else if (horizontal) direction = [horizontal, 0];
+      else if (vertical) direction = [0, vertical];
+
+      if (direction) {
+        state.moveTimer -= delta;
+        if (state.moveTimer <= 0) {
+          moveCursor(direction[0], direction[1]);
+          state.moveTimer = 0.095;
+        }
+      } else {
+        state.moveTimer = 0;
+      }
+    }
+
+    const easing = 1 - Math.exp(-delta * 22);
+    state.visualCursor.column += (state.cursor.column - state.visualCursor.column) * easing;
+    state.visualCursor.row += (state.cursor.row - state.visualCursor.row) * easing;
   }
 
   function nodeToWorld(node) {
@@ -145,6 +199,19 @@
 
   function isBoundary(node) {
     return node.column === 0 || node.column === grid.columns || node.row === 0 || node.row === grid.rows;
+  }
+
+  function sharesBoundaryEdge(first, second) {
+    return (
+      (first.column === 0 && second.column === 0) ||
+      (first.column === grid.columns && second.column === grid.columns) ||
+      (first.row === 0 && second.row === 0) ||
+      (first.row === grid.rows && second.row === grid.rows)
+    );
+  }
+
+  function closesTrace(start, end) {
+    return isBoundary(end) && !sharesBoundaryEdge(start, end);
   }
 
   function sameNode(first, second) {
@@ -267,7 +334,7 @@
     if (state.mode !== "playing" || state.isTracing || !isBoundary(state.cursor)) return;
     state.isTracing = true;
     state.trace = [{ ...state.cursor }];
-    state.statusMessage = "Trace active · reach another boundary to claim territory";
+    state.statusMessage = "Trace active · connect to another boundary to claim territory";
     updateHud();
   }
 
@@ -280,45 +347,52 @@
   }
 
   function moveCursor(deltaColumn, deltaRow) {
+    moveGridNode(
+      { column: state.cursor.column + deltaColumn, row: state.cursor.row + deltaRow },
+      true,
+    );
+  }
+
+  function moveGridNode(next, autoClose) {
     if (state.mode !== "playing") return;
-    const next = {
-      column: state.cursor.column + deltaColumn,
-      row: state.cursor.row + deltaRow,
-    };
     if (
       next.column < 0 ||
       next.column > grid.columns ||
       next.row < 0 ||
       next.row > grid.rows
-    ) return;
+    ) return false;
+    if (sameNode(state.cursor, next)) return false;
 
     if (!state.isTracing) {
-      if (!isBoundary(next)) return;
       state.cursor = next;
-      state.statusMessage = "At the boundary · press Space or Begin trace";
+      state.statusMessage = isBoundary(next)
+        ? "At the boundary · press Space or Begin trace"
+        : "Planimeter positioned · move to a boundary to begin";
       updateHud();
-      return;
+      return true;
     }
 
     if (state.trace.some((node) => sameNode(node, next))) {
       state.statusMessage = "Trace cannot cross itself · choose a new grid node";
       updateHud();
-      return;
+      return false;
     }
 
     state.cursor = next;
     state.trace.push({ ...next });
-    if (isBoundary(next)) {
+    if (autoClose && closesTrace(state.trace[0], next)) {
       captureTrace();
-      return;
+      return true;
     }
 
-    state.statusMessage = `Tracing · ${state.trace.length - 1} grid steps`;
+    state.statusMessage = isBoundary(next) && !closesTrace(state.trace[0], next)
+      ? "Following the start rail · move to another boundary to close"
+      : `Tracing · ${state.trace.length - 1} grid steps`;
     updateHud();
+    return true;
   }
 
-  function stepTowardPointer(event) {
-    if (!state.pointerActive || state.mode !== "playing") return;
+  function pointerGridNode(event) {
     const bounds = canvas.getBoundingClientRect();
     const scale = Math.min(bounds.width / world.width, bounds.height / world.height);
     const offsetX = (bounds.width - world.width * scale) / 2;
@@ -329,21 +403,28 @@
       column: Math.max(0, Math.min(grid.columns, Math.round((worldX - grid.left) / grid.cellSize))),
       row: Math.max(0, Math.min(grid.rows, Math.round((worldY - grid.top) / grid.cellSize))),
     };
-    const deltaColumn = target.column - state.cursor.column;
-    const deltaRow = target.row - state.cursor.row;
+    return target;
+  }
+
+  function movePointerToNode(target) {
+    if (state.mode !== "playing") return;
     if (!state.isTracing) {
-      if (isBoundary(target)) {
-        state.cursor = target;
-        state.statusMessage = "At the boundary · press Space or Begin trace";
-        updateHud();
-      }
+      moveGridNode(target, false);
       return;
     }
-    if (!deltaColumn && !deltaRow) return;
-    if (Math.abs(deltaColumn) >= Math.abs(deltaRow) && deltaColumn) {
-      moveCursor(Math.sign(deltaColumn), 0);
-    } else {
-      moveCursor(0, Math.sign(deltaRow));
+
+    let remaining = grid.columns + grid.rows + 1;
+    while (!sameNode(state.cursor, target) && remaining > 0) {
+      const deltaColumn = target.column - state.cursor.column;
+      const deltaRow = target.row - state.cursor.row;
+      const delta = Math.abs(deltaColumn) >= Math.abs(deltaRow) && deltaColumn
+        ? { column: Math.sign(deltaColumn), row: 0 }
+        : { column: 0, row: Math.sign(deltaRow) };
+      if (!moveGridNode({
+        column: state.cursor.column + delta.column,
+        row: state.cursor.row + delta.row,
+      }, false)) break;
+      remaining -= 1;
     }
   }
 
@@ -688,7 +769,7 @@
       context.restore();
     }
 
-    const cursor = nodeToWorld(state.cursor);
+    const cursor = nodeToWorld(state.visualCursor);
     const pulse = 8 + Math.sin(time * 4) * 1.4;
     context.save();
     context.strokeStyle = "#c8faff";
@@ -719,6 +800,7 @@
     const delta = Math.min((timestamp - (state.lastFrame || timestamp)) / 1000, 0.033);
     state.lastFrame = timestamp;
     if (!reduceMotion) state.elapsed += delta;
+    update(delta);
     draw(state.elapsed);
     window.requestAnimationFrame(frame);
   }
@@ -767,35 +849,64 @@
       cancelTrace();
       return;
     }
-    const directions = {
-      ArrowLeft: [-1, 0],
-      a: [-1, 0],
-      ArrowRight: [1, 0],
-      d: [1, 0],
-      ArrowUp: [0, -1],
-      w: [0, -1],
-      ArrowDown: [0, 1],
-      s: [0, 1],
-    };
-    const direction = directions[key];
+    const direction = keyDirections[key];
     if (direction) {
       event.preventDefault();
-      moveCursor(direction[0], direction[1]);
+      heldKeys.add(key);
+      state.lastDirection = direction;
     }
   });
+  window.addEventListener("keyup", (event) => {
+    const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
+    heldKeys.delete(key);
+  });
+  window.addEventListener("blur", () => heldKeys.clear());
   canvas.addEventListener("pointerdown", (event) => {
     if (state.mode !== "playing") return;
+    if (event.pointerType === "mouse" && event.button !== 0) return;
     state.pointerActive = true;
+    state.pointerMovedDuringPress = false;
     canvas.setPointerCapture(event.pointerId);
-    stepTowardPointer(event);
+    const target = pointerGridNode(event);
+    movePointerToNode(target);
+    if (state.isTracing) {
+      if (closesTrace(state.trace[0], state.cursor)) captureTrace();
+    } else if (isBoundary(target)) {
+      beginTrace();
+    } else {
+      state.statusMessage = "Click a boundary node to start tracing";
+      updateHud();
+    }
   });
-  canvas.addEventListener("pointermove", stepTowardPointer);
+  canvas.addEventListener("pointermove", (event) => {
+    if (event.pointerType !== "mouse" && !state.pointerActive) return;
+    const target = pointerGridNode(event);
+    if (state.pointerActive && !sameNode(target, state.cursor)) state.pointerMovedDuringPress = true;
+    movePointerToNode(target);
+  });
   canvas.addEventListener("pointerup", () => {
+    if (state.pointerMovedDuringPress && state.isTracing && isBoundary(state.cursor)) {
+      if (closesTrace(state.trace[0], state.cursor)) captureTrace();
+    }
     state.pointerActive = false;
+    state.pointerMovedDuringPress = false;
   });
   canvas.addEventListener("pointercancel", () => {
     state.pointerActive = false;
+    state.pointerMovedDuringPress = false;
   });
+  canvas.addEventListener("wheel", (event) => {
+    if (state.mode !== "playing") return;
+    event.preventDefault();
+    const wheelStep = 100;
+    const multiplier = event.deltaMode === WheelEvent.DOM_DELTA_PIXEL ? 1 : wheelStep;
+    state.wheelRemainder += event.deltaY * multiplier;
+    while (Math.abs(state.wheelRemainder) >= wheelStep) {
+      const direction = Math.sign(state.wheelRemainder);
+      moveCursor(0, direction);
+      state.wheelRemainder -= direction * wheelStep;
+    }
+  }, { passive: false });
   playButton.addEventListener("click", startGame);
   instructionsPlayButton.addEventListener("click", startGame);
   traceButton.addEventListener("click", () => {
@@ -811,6 +922,8 @@
     if (document.hidden) {
       state.lastFrame = 0;
       state.pointerActive = false;
+      state.pointerMovedDuringPress = false;
+      heldKeys.clear();
     }
   });
 
